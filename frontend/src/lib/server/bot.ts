@@ -2,6 +2,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Vehicle, BotSession, Settings } from './models';
 import { sortPhotosForDisplay } from './photoOrder';
 import { postToFeed } from './messenger';
+import { buildAlbum } from './fbAlbum';
+import { vehicleLabels } from './vehicleLabels';
 import { primaryPhone } from '@/lib/contact';
 
 /**
@@ -61,23 +63,13 @@ async function buildPostTemplate(
   opts: { sold?: boolean } = {}
 ): Promise<string> {
   const contact = await loadContact();
-  const model = String(v.model || '');
-  const last4 = (model.match(/#(\d{3,4})/) || [])[1] || '';
-  const title = `${v.brand} ${model.replace(/\s*#\d+\s*$/, '')}`.trim();
-  const km = Math.round(Number(v.mileage) || 0).toLocaleString('de-DE'); // 110.000
+  // Same four strings the poster puts on the image — see vehicleLabels.ts.
+  const { last4, title, km, yearStr } = vehicleLabels(v);
   const priceMln = (Number(v.price) || 0) / 1_000_000;
   const price =
     priceMln >= 1
       ? `${priceMln.toLocaleString('en-US', { maximumFractionDigits: 1 })} сая₮`
       : `${(Number(v.price) || 0).toLocaleString('en-US')}₮`;
-  // Үйлдвэрлэсэн он (+ сар). v.month (1-12) байвал ашиглана; хуучин 2015.11
-  // хэлбэрийн бутархай оноос сарыг задлана. Ж: "2015 оны 11 сар".
-  const yearNum = Number(v.year) || 0;
-  const yr = Math.trunc(yearNum);
-  let mo = Number(v.month) || 0;
-  if (!mo && !Number.isInteger(yearNum)) mo = Math.round((yearNum - yr) * 100);
-  const yearStr =
-    mo >= 1 && mo <= 12 ? `${yr} оны ${String(mo).padStart(2, '0')} сар` : `${yr} он`;
   const importYear = new Date().getFullYear();
 
   const lines = [
@@ -270,8 +262,15 @@ async function runTool(
       process.env.MESSENGER_AUTOPOST !== 'false' && process.env.MESSENGER_AUTOPOST !== '0';
     let fbNote = '';
     if (autopost) {
-      const r = await postToFeed(await buildPostTemplate(doc), images);
-      fbNote = r.ok ? ' Facebook-т нийтэллээ.' : ' (FB-т нийтлэхэд алдаа — эрх шалга.)';
+      // The page gets a poster plus clean photos; the website keeps the
+      // watermarked ones. See fbAlbum.ts for why the two differ.
+      const album = await buildAlbum(doc, (await loadContact()).phone);
+      const r = await postToFeed(await buildPostTemplate(doc), album.urls);
+      fbNote = r.ok
+        ? album.poster
+          ? ' Facebook-т постертой нийтэллээ.'
+          : ' Facebook-т нийтэллээ (постер зурагдсангүй).'
+        : ' (FB-т нийтлэхэд алдаа — эрх шалга.)';
     }
 
     // Reset the draft: images belong to the vehicle now, and the chat
@@ -338,7 +337,8 @@ async function runTool(
       process.env.MESSENGER_AUTOPOST !== 'false' && process.env.MESSENGER_AUTOPOST !== '0';
     let fbNote = '';
     if (autopost) {
-      const r = await postToFeed(await buildPostTemplate(v, { sold: true }), v.images || []);
+      const album = await buildAlbum(v, (await loadContact()).phone, { sold: true });
+      const r = await postToFeed(await buildPostTemplate(v, { sold: true }), album.urls);
       fbNote = r.ok ? ' Facebook-т ЗАРАГДСАН пост орлоо.' : ' (FB пост алдаа — эрх шалга.)';
     }
     return {
