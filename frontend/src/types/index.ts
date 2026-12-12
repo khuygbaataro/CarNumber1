@@ -118,6 +118,7 @@ export interface Settings {
   loan: LoanConfig;
   about: string;
   workingHours: string;
+  postPerks: string[];
   testimonials: Testimonial[];
   partners: string[];
   images: ImagesConfig;

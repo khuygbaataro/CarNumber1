@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   loan: { minDownPercent: 30, monthlyInterestRate: 2.8, termOptions: [12, 24, 36] },
   about: '',
   workingHours: '',
+  postPerks: [],
   testimonials: [],
   partners: [],
   images: {

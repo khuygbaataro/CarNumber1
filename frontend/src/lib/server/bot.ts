@@ -16,22 +16,37 @@ import { primaryPhone } from '@/lib/contact';
  * The fallbacks are what to say if settings cannot be read at all — not a
  * second copy to maintain.
  */
-async function loadContact(): Promise<{
+const DEFAULT_PERKS = [
+  'Өвлийн дугуй, өвлийн үйлчилгээ',
+  'Баталгаатай',
+  'НӨАТ-ын баримт олгоно',
+];
+
+async function loadShowroom(): Promise<{
   address: string;
   hours: string;
   phone: string;
+  perks: string[];
 }> {
   try {
     // The model is Model<any>, and .lean() widens to a union with an
     // array — the rest of this file handles these documents as any too.
     const s: any = await Settings.findOne().lean();
+    const perks = Array.isArray(s?.postPerks)
+      ? s.postPerks.map((p: unknown) => String(p ?? '').trim()).filter(Boolean)
+      : [];
     return {
       address: s?.contact?.address?.trim() || '',
       hours: s?.workingHours?.trim() || '',
       phone: primaryPhone(s?.contact?.phone) || '',
+      // A settings document written before the field existed has no
+      // postPerks at all, so the default stands in until someone edits it.
+      // Cleared on purpose it stays cleared — an empty list is a decision,
+      // a missing one is not.
+      perks: s && 'postPerks' in s ? perks : DEFAULT_PERKS,
     };
   } catch {
-    return { address: '', hours: '', phone: '' };
+    return { address: '', hours: '', phone: '', perks: DEFAULT_PERKS };
   }
 }
 
@@ -90,7 +105,7 @@ async function buildPostTemplate(
   v: any,
   opts: { sold?: boolean } = {}
 ): Promise<string> {
-  const contact = await loadContact();
+  const showroom = await loadShowroom();
   // Derived in one place so nothing downstream can disagree about them.
   const { last4, title, km, yearStr } = vehicleLabels(v);
   const priceMln = (Number(v.price) || 0) / 1_000_000;
@@ -106,35 +121,52 @@ async function buildPostTemplate(
     String(v.drive || '').trim() ||
     knownSpecs(String(v.brand || ''), String(v.model || '')).drive;
 
+  const desc = String(v.description || '').trim();
+  const ext = String(v.exteriorColor || '').trim();
+  const int = String(v.interiorColor || '').trim();
+  const colors = ext && int ? `${ext}, дотор ${int}` : ext || (int ? `дотор ${int}` : '');
+
+  // The brand earns a tag of its own: someone searching Facebook for
+  // "Lexus" should turn this up. A two-word brand loses its space.
+  const brandTag = String(v.brand || '').trim().replace(/\s+/g, '');
+  const tags = ['#VictoryCar', '#victorycarmn', brandTag ? `#${brandTag}` : '']
+    .concat(['#автомашин', '#автомашинзээл', '#Улаанбаатар'])
+    .filter(Boolean);
+
+  /**
+   * Facebook cuts a post off after about three lines and hides the rest
+   * behind "See more", so those three lines are the whole advertisement to
+   * everyone who does not tap. They used to be the chassis number, the
+   * model and the month it was built — the price sat nineteen lines down,
+   * under four slogans and a list of what the website contains.
+   *
+   * Now: the car, what it costs, how it can be paid for. Everything a
+   * buyer scans for is above the fold, the specs follow in one block, and
+   * the showroom's details come last, where someone who has already
+   * decided to call will look for them.
+   */
   const lines = [
-    ...(opts.sold ? ['✅ЗАРАГДСАН✅'] : []),
-    last4 ? `#${last4}` : null,
-    title,
-    `📌Үйлдвэрлэсэн он: ${yearStr}`,
-    `📌Орж ирсэн: ${importYear} он гаальтай`,
-    `📌${km}км гүйлттэй`,
-    v.engine ? `📌Хөдөлгүүр: ${v.engine} 🌱` : null,
-    drive ? `📌Хөтлөгч: ${drive}⚙️` : null,
-    v.description ? `📌${v.description}` : null,
-    `📌НӨАТ баримт олгоно`,
-    `🌐 Victory Car-ийн албан ёсны вэбсайтаар зочлоод:`,
-    `✅ Автомашины бүрэн мэдээлэл`,
-    `✅ Зураг, үзүүлэлт`,
-    `✅ Үнэ болон санхүүгийн нөхцөл`,
-    `✅ Шинээр орж ирсэн автомашинуудтай танилцаарай.`,
-    `📲 victorycar.mn`,
-    `✨ Өөрт тохирох автомашинаа хамгийн хялбараар сонгоорой!`,
-    `🚗 Victory Car – Таны найдвартай авто худалдааны хамтрагч.`,
-    `💰 Үнэ: ${price}`,
-    `🏦 Зээл: Урьдчилгаа 20–30% ➡️ Банк бус шийдэл шуурхай`,
-    `👉 Victory Car – Чанарыг бид эрхэмлэнэ!`,
-    contact.address ? `📍 Хаяг:` : null,
-    contact.address || null,
-    `👉 Victory Car Auto Showroom`,
-    contact.hours ? `⏰ Цагийн хуваарь:` : null,
-    contact.hours || null,
-    `🚙 Танд хамгийн хямд үнэ ✨, өргөн сонголт 🚗, шуурхай үйлчилгээ ⚡`,
-    contact.phone ? `📲${contact.phone}` : null,
+    ...(opts.sold ? ['✅ЗАРАГДСАН✅', ''] : []),
+    `🚗 ${title} · ${v.year} он`,
+    `💰 ${price}`,
+    `🏦 Зээл: урьдчилгаа 20–30%, банк бус шуурхай шийдвэр`,
+    '',
+    `📌 Үйлдвэрлэсэн: ${yearStr}`,
+    `📌 Гүйлт: ${km} км`,
+    v.engine ? `📌 Хөдөлгүүр: ${v.engine}` : null,
+    drive ? `📌 Хөтлөгч: ${drive}` : null,
+    colors ? `📌 Өнгө: ${colors}` : null,
+    `📌 Орж ирсэн: ${importYear} он гаальтай`,
+    last4 ? `📌 Арлын дугаар: #${last4}` : null,
+    ...(desc ? ['', desc] : []),
+    ...(showroom.perks.length ? ['', ...showroom.perks.map((p) => `✅ ${p}`)] : []),
+    '',
+    `🌐 Бүрэн мэдээлэл, бусад машин: victorycar.mn`,
+    showroom.phone ? `📲 ${showroom.phone}` : null,
+    showroom.address ? `📍 ${showroom.address}` : null,
+    showroom.hours ? `⏰ ${showroom.hours}` : null,
+    '',
+    tags.join(' '),
   ].filter((l) => l !== null);
   return lines.join('\n');
 }

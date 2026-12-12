@@ -287,6 +287,15 @@ export default function AdminSettingsPage() {
             onChange={(e) => setForm({ ...form, workingHours: e.target.value })}
           />
         </div>
+        <div className="mt-4">
+          <label className="label">{t.admin.settings.postPerks}</label>
+          <textarea
+            className="input"
+            rows={4}
+            value={(form.postPerks || []).join('\n')}
+            onChange={(e) => setForm({ ...form, postPerks: e.target.value.split('\n') })}
+          />
+        </div>
       </Card>
 
       <Card title={t.admin.settings.testimonialsSection}>

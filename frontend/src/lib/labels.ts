@@ -475,6 +475,7 @@ export const t = {
       trustSection: 'Бидний тухай / Итгэл',
       about: 'Бидний тухай (танилцуулга)',
       workingHours: 'Ажиллах цаг (ж: Даваа–Бямба 09:00–19:00)',
+      postPerks: 'Facebook постын давуу тал (мөр бүрт нэг)',
       testimonialsSection: 'Үйлчлүүлэгчдийн сэтгэгдэл',
       testimonialName: 'Нэр',
       testimonialText: 'Сэтгэгдэл',

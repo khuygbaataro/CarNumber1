@@ -19,6 +19,14 @@ const settingsSchema = new mongoose.Schema(
     // Trust signals (all admin-editable, optional).
     about: { type: String, default: '' },
     workingHours: { type: String, default: '' },
+    // Standing lines on every Facebook post — what the showroom always
+    // throws in. Seasonal by nature ("Өвлийн дугуй"), so it is editable
+    // here rather than written into the post template, where changing it
+    // would mean a deploy.
+    postPerks: {
+      type: [String],
+      default: ['Өвлийн дугуй, өвлийн үйлчилгээ', 'Баталгаатай', 'НӨАТ-ын баримт олгоно'],
+    },
     testimonials: {
       type: [{ name: String, text: String, _id: false }],
       default: [],
