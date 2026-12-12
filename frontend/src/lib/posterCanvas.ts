@@ -65,15 +65,16 @@ export const POSTER_LAYOUTS: Record<PosterFormat, PosterLayout> = {
     barY: 1202,
     barH: 148,
   },
-  // 9:16 — reels and stories. The photo grows towards square, which is as
-  // tall as a landscape car shot can go before c_fill starts cutting
-  // bumpers off the sides; the rest of the height becomes air and scale.
+  // 9:16 — reels and stories. Only W, H and photoRatio are read for this
+  // shape: the modal sizes the canvas from the first two and crops the
+  // photo to the third, and drawReel lays out everything else itself.
+  // photoRatio is the full-bleed photo's, 1080 across rather than 968.
   reel: {
     format: 'reel',
     W: 1080,
     H: 1920,
     k: 1.2,
-    photoRatio: 0.9,
+    photoRatio: 0.82,
     M,
     CW,
     headerY: 70,
@@ -130,14 +131,26 @@ export function posterLayout(
 /** Export multiplier — 2 gives a 2160 × 2700 (or × 3840) PNG. */
 export const POSTER_SCALE = 2;
 
-// Poster palette. Deliberately independent of the site's blue theme: this
-// is the black/red identity of the printed and posted material.
-const RED = '#e11b22';
-const BLACK = '#070707';
-const TILE_BG = '#161616';
-const TILE_LINE = '#2c2c2c';
-const WHITE = '#ffffff';
-const MUTED = '#8f8f8f';
+// Poster palette: the showroom's gold on a warm near-black.
+//
+// It was a pure red (#e11b22) on a pure black, from before the gold
+// rebrand — the logo, the website and the photo watermark had all moved
+// and the poster had not. Red also put five filled blocks on one poster
+// (badge, photo frame, corner tag, price tile, contact bar) with nothing
+// quiet between them, and #e11b22 against #070707 is about as much
+// contrast as two colours can carry: at the size a reel is watched, that
+// pairing shimmers rather than sits still.
+//
+// So: one accent, spent on the price, and a white that is warm rather
+// than pure — #ffffff on black vibrates at poster sizes the way the red
+// did.
+const GOLD = '#f5a11c'; // --brand, the same gold as the site
+const ON_GOLD = '#1a1407'; // wording ON the gold; gold is a light colour
+const BLACK = '#0d0c0a';
+const TILE_BG = '#17150f';
+const TILE_LINE = '#2d2719';
+const WHITE = '#f7f3ea';
+const MUTED = '#9a9387';
 
 export interface PosterChip {
   label: string;
@@ -333,10 +346,10 @@ function drawHeader(ctx: Ctx, c: PosterContent, L: PosterLayout) {
     ctx.font = font(700, fs(30), c.fontStack);
     badgeW = measureTracked(ctx, badgeText, sp(5)) + sp(56);
     const bx = L.W - L.M - badgeW;
-    ctx.fillStyle = RED;
+    ctx.fillStyle = GOLD;
     roundRectPath(ctx, bx, badgeY, badgeW, badgeH, sp(6));
     ctx.fill();
-    ctx.fillStyle = WHITE;
+    ctx.fillStyle = ON_GOLD;
     fillTracked(ctx, badgeText, bx + sp(28), badgeY + badgeH / 2 + sp(11), sp(5));
   }
 
@@ -363,7 +376,7 @@ function drawPhoto(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   if (c.photo) {
     drawCover(ctx, c.photo, L.M, L.photoY, L.CW, L.photoH);
   } else {
-    ctx.fillStyle = '#1b1b1b';
+    ctx.fillStyle = TILE_BG;
     ctx.fillRect(L.M, L.photoY, L.CW, L.photoH);
     ctx.fillStyle = MUTED;
     ctx.font = font(500, fs(32), c.fontStack);
@@ -382,17 +395,19 @@ function drawPhoto(ctx: Ctx, c: PosterContent, L: PosterLayout) {
     const tagH = 58;
     const tx = L.M + L.CW - tagW;
     const ty = L.photoY + L.photoH - tagH;
-    ctx.fillStyle = RED;
+    ctx.fillStyle = GOLD;
     roundRectPath(ctx, tx, ty, tagW, tagH, [radius, 0, 0, 0]);
     ctx.fill();
-    ctx.fillStyle = WHITE;
+    ctx.fillStyle = ON_GOLD;
     fillTracked(ctx, ellipsize(ctx, tag, tagW - 64, 5), tx + 32, ty + tagH / 2 + 9, 5);
   }
   ctx.restore();
 
   // Frame last, so it stays crisp on top of the photo.
-  const line = sp(3);
-  ctx.strokeStyle = RED;
+  // A hairline, not a stripe: the frame is there to separate the photo
+  // from the page, which takes far less colour than it was using.
+  const line = sp(2);
+  ctx.strokeStyle = 'rgba(245, 161, 28, 0.38)';
   ctx.lineWidth = line;
   roundRectPath(
     ctx,
@@ -581,7 +596,7 @@ function drawTiles(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   tiles.forEach((tile, i) => {
     const x = L.M + i * (w + gap);
     roundRectPath(ctx, x, L.tilesY, w, L.tileH, sp(16));
-    ctx.fillStyle = tile.accent ? RED : TILE_BG;
+    ctx.fillStyle = tile.accent ? GOLD : TILE_BG;
     ctx.fill();
     if (!tile.accent) {
       ctx.strokeStyle = TILE_LINE;
@@ -594,13 +609,13 @@ function drawTiles(ctx: Ctx, c: PosterContent, L: PosterLayout) {
       const note = tile.note.toUpperCase();
       ctx.font = font(600, noteSize, c.fontStack);
       const noteW = measureTracked(ctx, note, tracking * 0.8);
-      ctx.fillStyle = tile.accent ? 'rgba(255,255,255,0.7)' : '#6f6f6f';
+      ctx.fillStyle = tile.accent ? 'rgba(26,20,7,0.62)' : '#6f6758';
       fillTracked(ctx, note, x + w - pad - noteW, labelBase, tracking * 0.8);
       labelRoom -= noteW + sp(12);
     }
 
     ctx.font = font(600, labelSize, c.fontStack);
-    ctx.fillStyle = tile.accent ? 'rgba(255,255,255,0.88)' : MUTED;
+    ctx.fillStyle = tile.accent ? 'rgba(26,20,7,0.74)' : MUTED;
     fillTracked(
       ctx,
       ellipsize(ctx, tile.label.toUpperCase(), labelRoom, tracking),
@@ -610,7 +625,7 @@ function drawTiles(ctx: Ctx, c: PosterContent, L: PosterLayout) {
     );
 
     const valueSize = fitSize(ctx, tile.value, 700, c.fontStack, inner - fs(4), fs(50), fs(24));
-    ctx.fillStyle = WHITE;
+    ctx.fillStyle = tile.accent ? ON_GOLD : WHITE;
     fillAmount(ctx, tile.value, x + pad, valueBase, valueSize);
   });
 }
@@ -649,7 +664,7 @@ function drawPriceBand(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   const fs = (n: number) => Math.round(n * L.k);
   const room = L.CW - fs(56);
   roundRectPath(ctx, L.M, L.bandY, L.CW, L.bandH, fs(18));
-  ctx.fillStyle = RED;
+  ctx.fillStyle = GOLD;
   ctx.fill();
 
   const centre = (text: string, spacing: number) =>
@@ -661,7 +676,7 @@ function drawPriceBand(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   if (banner) {
     const track = fs(3);
     fitSize(ctx, banner, 600, c.fontStack, room, fs(30), fs(15), track);
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillStyle = 'rgba(26,20,7,0.78)';
     fillTracked(ctx, banner, centre(banner, track), L.bandY + L.bandH * 0.31, track);
   }
 
@@ -674,7 +689,7 @@ function drawPriceBand(ctx: Ctx, c: PosterContent, L: PosterLayout) {
     Math.round(L.bandH * 0.52),
     fs(40)
   );
-  ctx.fillStyle = WHITE;
+  ctx.fillStyle = ON_GOLD;
   fillAmount(
     ctx,
     price.value,
@@ -689,23 +704,29 @@ function drawNote(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   const fs = (n: number) => Math.round(n * L.k);
   if (!c.note) return;
   fitSize(ctx, c.note, 500, c.fontStack, L.CW, fs(23), fs(16));
-  ctx.fillStyle = '#7d7d7d';
+  ctx.fillStyle = '#7a7467';
   ctx.fillText(ellipsize(ctx, c.note, L.CW, 0), L.M, L.noteBase);
 }
 
 /**
- * Red contact bar: phone on the left and the web address on the right of
- * one line, then a hairline, then the address centred beneath it. The
- * rule and the centring are what stop the address reading as an
- * afterthought squeezed into the bottom edge. Every position inside the
- * bar is a share of its height, so it holds together at either format.
+ * Contact bar: phone on the left and the web address on the right of one
+ * line, then a hairline, then the address centred beneath it. The rule
+ * and the centring are what stop the address reading as an afterthought
+ * squeezed into the bottom edge.
+ *
+ * It used to be a block of solid red a seventh of the poster tall, which
+ * made the bottom of every poster compete with the car for attention. A
+ * single gold rule does the separating; the bar itself stays part of the
+ * page.
  */
 function drawFooter(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   const fs = (n: number) => Math.round(n * L.k);
   const sp = (n: number) => n * L.k;
 
-  ctx.fillStyle = RED;
+  ctx.fillStyle = TILE_BG;
   ctx.fillRect(0, L.barY, L.W, L.H - L.barY);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, L.barY, L.W, sp(4));
 
   // The two lines are laid out as one block and centred in the bar, rather
   // than pinned at percentages of its height — the reel's bar is taller
@@ -715,8 +736,8 @@ function drawFooter(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   const base = c.address ? blockTop + sp(56) : L.barY + L.barH / 2 + sp(22);
 
   if (c.website) {
-    const size = fitSize(ctx, c.website, 700, c.fontStack, sp(380), fs(40), fs(22), sp(2));
-    ctx.fillStyle = WHITE;
+    const size = fitSize(ctx, c.website, 700, c.fontStack, sp(380), fs(38), fs(22), sp(2));
+    ctx.fillStyle = GOLD;
     fillTracked(
       ctx,
       c.website,
@@ -729,8 +750,8 @@ function drawFooter(ctx: Ctx, c: PosterContent, L: PosterLayout) {
   if (c.phone) {
     let x = L.M;
     const label = t.contact.phone.toUpperCase();
-    ctx.font = font(500, fs(30), c.fontStack);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = font(500, fs(28), c.fontStack);
+    ctx.fillStyle = MUTED;
     fillTracked(ctx, label, x, base, sp(4));
     x += measureTracked(ctx, label, sp(4)) + sp(22);
 
@@ -742,14 +763,304 @@ function drawFooter(ctx: Ctx, c: PosterContent, L: PosterLayout) {
 
   if (!c.address) return;
 
-  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillStyle = TILE_LINE;
   ctx.fillRect(L.M, blockTop + sp(70), L.CW, sp(1.5));
 
-  fitSize(ctx, c.address, 500, c.fontStack, L.CW, fs(26), fs(17));
-  ctx.fillStyle = WHITE;
+  fitSize(ctx, c.address, 500, c.fontStack, L.CW, fs(25), fs(17));
+  ctx.fillStyle = MUTED;
   ctx.textAlign = 'center';
   ctx.fillText(ellipsize(ctx, c.address, L.CW, 0), L.W / 2, blockTop + sp(110));
   ctx.textAlign = 'left';
+}
+
+/* --------------------------------------------------------------- the reel */
+
+/**
+ * The 9:16 poster is drawn on its own rather than as a taller feed post.
+ *
+ * Two things make it a different object. It is watched full screen at
+ * arm's length, so it carries less: the photo, the car, the price, and the
+ * two figures that decide whether somebody calls. The frames, corner tags
+ * and filled boxes that give a feed post its edges are noise at that size
+ * — on a phone the photo already is the edge.
+ *
+ * And the player draws its own furniture over it. Instagram's header
+ * covers roughly the first 250px of a 1920-tall frame; the caption, the
+ * audio line and the action rail cover the last 300. Everything that has
+ * to be READ is kept between those two marks, and only the photo runs
+ * underneath, where losing an inch of sky costs nothing. The old layout
+ * put the whole contact bar at y=1684 — phone, website and address all
+ * sat under the caption, where nobody ever saw them.
+ */
+const REEL = {
+  W: 1080,
+  H: 1920,
+  /** Side margin. Wider than the feed's — this is held in one hand. */
+  M: 76,
+  /** Nothing that has to be read goes above this line. */
+  safeTop: 262,
+  /** Nothing that has to be read goes below this line. */
+  safeBottom: 1624,
+  /**
+   * The floor on the photo. It is low on purpose: when a long name needs
+   * the room, the photo gives it up rather than the type sliding down
+   * under the caption. 1080 x 560 is still a wide strip of car.
+   */
+  minPhotoH: 560,
+  /** And never grows past here, so the type keeps its footing. */
+  maxPhotoH: 1120,
+  /** Air between the photo and the first line of type. */
+  gap: 58,
+};
+
+/** Title leading, as a share of the type size. */
+const REEL_LEAD = 1.04;
+
+/**
+ * The largest size in [min, max] at which `text` wraps into at most
+ * `maxLines` lines of `maxWidth`. Falls back to one trimmed line at `min`.
+ */
+function wrapLines(
+  ctx: Ctx,
+  text: string,
+  stack: string,
+  weight: number,
+  maxWidth: number,
+  max: number,
+  min: number,
+  maxLines: number
+): { lines: string[]; size: number } {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return { lines: [], size: max };
+
+  for (let size = max; size >= min; size -= 2) {
+    ctx.font = font(weight, size, stack);
+    const lines: string[] = [];
+    let line = '';
+    let fits = true;
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (measureTracked(ctx, next, 1) <= maxWidth) {
+        line = next;
+        continue;
+      }
+      if (!line) {
+        fits = false; // one word wider than the whole column
+        break;
+      }
+      lines.push(line);
+      line = word;
+    }
+    if (line) lines.push(line);
+    if (fits && lines.length <= maxLines) {
+      ctx.font = font(weight, size, stack);
+      return { lines, size };
+    }
+  }
+
+  ctx.font = font(weight, min, stack);
+  return { lines: [ellipsize(ctx, text, maxWidth, 1)], size: min };
+}
+
+/** Draws the whole 9:16 poster, background included. */
+function drawReel(ctx: Ctx, c: PosterContent) {
+  const { W, H, M, safeTop, safeBottom } = REEL;
+  const CW = W - M * 2;
+
+  ctx.fillStyle = BLACK;
+  ctx.fillRect(0, 0, W, H);
+
+  // ----------------------------------------------------- measure the column
+  // The type is hung from the safe bottom rather than stacked downwards
+  // from the photo. A two-line model name then takes its room out of the
+  // photo, which has room to spare, instead of pushing the phone number
+  // under the caption — which is exactly where it used to end up.
+  const title = c.title.trim().toUpperCase();
+  const tl = wrapLines(ctx, title, c.fontStack, 700, CW, 92, 52, 2);
+
+  const meta = c.chips
+    .filter((chip) => chip.value)
+    .map((chip) => `${chip.label} ${chip.value}`)
+    .join('   ·   ')
+    .toUpperCase();
+  const banner = c.banner.trim().toUpperCase();
+  const price = c.tiles.find((tile) => tile.accent);
+  const rest = c.tiles.filter((tile) => !tile.accent).slice(0, 2);
+  const hasContact = Boolean(c.phone || c.website || c.address);
+
+  const titleH = tl.lines.length * Math.round(tl.size * REEL_LEAD);
+  const metaH = meta ? 52 : 0;
+  const bannerH = banner ? 50 : 0;
+  const priceH = price?.value ? 128 : 0;
+  const noteH = c.note ? 42 : 0;
+  const restH = rest.length ? 126 : 0;
+  const contactH = hasContact
+    ? 46 + (c.phone || c.website ? 64 : 0) + (c.address ? 42 : 0)
+    : 0;
+
+  const total = titleH + metaH + bannerH + priceH + noteH + restH + contactH;
+  let y = Math.max(safeTop + 120, safeBottom - total);
+  const photoH = Math.min(
+    REEL.maxPhotoH,
+    Math.max(REEL.minPhotoH, Math.round(y - REEL.gap))
+  );
+  // Clamping the photo UP can push its bottom edge past where the type
+  // starts, and then the title is drawn over the last inch of the car.
+  // Whichever way the clamp went, the type starts below the photo.
+  y = Math.max(y, photoH + REEL.gap);
+
+  // -------------------------------------------------------------- the photo
+  if (c.photo) {
+    // drawCover paints the whole image at cover scale and lets it hang
+    // outside the box — the feed poster's rounded clip was hiding that.
+    // Without a clip of its own the overhang lands under the title.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, photoH);
+    ctx.clip();
+    drawCover(ctx, c.photo, 0, 0, W, photoH);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = TILE_BG;
+    ctx.fillRect(0, 0, W, photoH);
+    ctx.fillStyle = MUTED;
+    ctx.font = font(500, 38, c.fontStack);
+    ctx.textAlign = 'center';
+    ctx.fillText(t.common.noImage, W / 2, photoH / 2);
+    ctx.textAlign = 'left';
+  }
+
+  // The photo ends in a fade, not an edge. A hard line across a reel reads
+  // as two pictures stacked, and the type below needs ground that is
+  // actually solid rather than whatever the car happened to be parked on.
+  const fadeTop = Math.round(photoH * 0.5);
+  const fade = ctx.createLinearGradient(0, fadeTop, 0, photoH);
+  fade.addColorStop(0, 'rgba(13, 12, 10, 0)');
+  fade.addColorStop(0.6, 'rgba(13, 12, 10, 0.72)');
+  fade.addColorStop(1, BLACK);
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, fadeTop, W, photoH - fadeTop);
+
+  // Outlined, not filled: there is one gold block on this poster and the
+  // price has first claim on it.
+  const badge = c.badge.trim().toUpperCase();
+  if (badge) {
+    const h = 62;
+    const track = 6;
+    ctx.font = font(600, 27, c.fontStack);
+    const w = measureTracked(ctx, badge, track) + 56;
+    roundRectPath(ctx, M, safeTop, w, h, h / 2);
+    ctx.fillStyle = 'rgba(13, 12, 10, 0.45)';
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = GOLD;
+    fillTracked(ctx, badge, M + 28, safeTop + h / 2 + 9, track);
+  }
+
+  // The mark sits on the fade, where the photo has already gone dark.
+  const logoH = 94;
+  const logoY = photoH - logoH - 46;
+  if (c.logo) {
+    drawContainLeft(ctx, c.logo, M, logoY, 300, logoH);
+  } else if (c.companyName) {
+    const name = c.companyName.toUpperCase();
+    const size = fitSize(ctx, name, 700, c.fontStack, 440, 42, 24, 3);
+    ctx.fillStyle = GOLD;
+    fillTracked(ctx, name, M, logoY + logoH / 2 + size * 0.35, 3);
+  }
+
+  // --------------------------------------------------------------- the type
+  if (tl.lines.length) {
+    ctx.font = font(700, tl.size, c.fontStack);
+    ctx.fillStyle = WHITE;
+    const lead = Math.round(tl.size * REEL_LEAD);
+    tl.lines.forEach((line, i) => {
+      fillTracked(ctx, line, M, y + Math.round(tl.size * 0.78) + i * lead, 1);
+    });
+    y += titleH;
+  }
+
+  if (meta) {
+    ctx.font = font(500, 30, c.fontStack);
+    ctx.fillStyle = MUTED;
+    fillTracked(ctx, ellipsize(ctx, meta, CW, 2), M, y + 34, 2);
+    y += metaH;
+  }
+
+  if (banner) {
+    ctx.font = font(600, 27, c.fontStack);
+    ctx.fillStyle = WHITE;
+    fillTracked(ctx, ellipsize(ctx, banner, CW, 5), M, y + 34, 5);
+    y += bannerH;
+  }
+
+  if (price?.value) {
+    const size = fitSize(ctx, price.value, 700, c.fontStack, CW, 118, 64);
+    ctx.fillStyle = GOLD;
+    fillAmount(ctx, price.value, M, y + Math.round(size * 0.82), size);
+    y += priceH;
+  }
+
+  if (c.note) {
+    fitSize(ctx, c.note, 500, c.fontStack, CW, 26, 17);
+    ctx.fillStyle = '#7a7467';
+    ctx.fillText(ellipsize(ctx, c.note, CW, 0), M, y + 28);
+    y += noteH;
+  }
+
+  // Labels over values, separated by white space and one rule. Boxes round
+  // them would say they are separate things; they are one sentence about
+  // the same car.
+  if (rest.length) {
+    ctx.fillStyle = TILE_LINE;
+    ctx.fillRect(M, y + 16, CW, 2);
+    const colW = CW / rest.length;
+    rest.forEach((tile, i) => {
+      const x = M + i * colW;
+      const room = colW - 24;
+      const label = tile.note
+        ? `${tile.label} · ${tile.note}`.toUpperCase()
+        : tile.label.toUpperCase();
+      ctx.font = font(600, 24, c.fontStack);
+      ctx.fillStyle = MUTED;
+      fillTracked(ctx, ellipsize(ctx, label, room, 4), x, y + 58, 4);
+      const size = fitSize(ctx, tile.value, 700, c.fontStack, room, 56, 32);
+      ctx.fillStyle = WHITE;
+      fillAmount(ctx, tile.value, x, y + 116, size);
+    });
+    y += restH;
+  }
+
+  if (!hasContact) return;
+
+  ctx.fillStyle = TILE_LINE;
+  ctx.fillRect(M, y + 22, CW, 2);
+  y += 46;
+
+  if (c.phone || c.website) {
+    let right = W - M;
+    if (c.website) {
+      const size = fitSize(ctx, c.website, 700, c.fontStack, 380, 34, 22, 2);
+      ctx.fillStyle = GOLD;
+      const w = measureTracked(ctx, c.website, 2);
+      fillTracked(ctx, c.website, right - w, y + 44 - Math.round(size * 0.1), 2);
+      right -= w + 30;
+    }
+    if (c.phone) {
+      fitSize(ctx, c.phone, 700, c.fontStack, right - M, 52, 30);
+      ctx.fillStyle = WHITE;
+      ctx.fillText(c.phone, M, y + 46);
+    }
+    y += 64;
+  }
+
+  if (c.address) {
+    fitSize(ctx, c.address, 500, c.fontStack, CW, 25, 17);
+    ctx.fillStyle = MUTED;
+    ctx.fillText(ellipsize(ctx, c.address, CW, 0), M, y + 28);
+  }
 }
 
 /** Repaints `canvas` with the poster. Sizes the bitmap itself. */
@@ -769,6 +1080,15 @@ export function drawPoster(
   ctx.scale(scale, scale);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
+
+  // The reel is a drawing of its own, not these functions with taller
+  // numbers. See drawReel for what the two shapes stopped having in common.
+  if (format === 'reel') {
+    drawReel(ctx, content);
+    ctx.restore();
+    return;
+  }
+
   ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, L.W, L.H);
 
