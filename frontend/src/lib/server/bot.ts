@@ -121,7 +121,6 @@ async function buildPostTemplate(
     String(v.drive || '').trim() ||
     knownSpecs(String(v.brand || ''), String(v.model || '')).drive;
 
-  const desc = String(v.description || '').trim();
   const ext = String(v.exteriorColor || '').trim();
   const int = String(v.interiorColor || '').trim();
   const colors = ext && int ? `${ext}, дотор ${int}` : ext || (int ? `дотор ${int}` : '');
@@ -144,6 +143,11 @@ async function buildPostTemplate(
    * buyer scans for is above the fold, the specs follow in one block, and
    * the showroom's details come last, where someone who has already
    * decided to call will look for them.
+   *
+   * The car's own description is not here, by the showroom's decision.
+   * It is written for the website, where there is room for it; on the
+   * page it repeated the lines above and carried whatever boilerplate
+   * had been typed into the field that day.
    */
   const lines = [
     ...(opts.sold ? ['✅ЗАРАГДСАН✅', ''] : []),
@@ -158,7 +162,6 @@ async function buildPostTemplate(
     colors ? `📌 Өнгө: ${colors}` : null,
     `📌 Орж ирсэн: ${importYear} он гаальтай`,
     last4 ? `📌 Арлын дугаар: #${last4}` : null,
-    ...(desc ? ['', desc] : []),
     ...(showroom.perks.length ? ['', ...showroom.perks.map((p) => `✅ ${p}`)] : []),
     '',
     `🌐 Бүрэн мэдээлэл, бусад машин: victorycar.mn`,
