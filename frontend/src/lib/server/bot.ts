@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Vehicle, BotSession, Settings } from './models';
 import { sortPhotosForDisplay } from './photoOrder';
 import { postToFeed } from './messenger';
-import { buildAlbum } from './fbAlbum';
+import { albumPhotos } from './fbAlbum';
 import { vehicleLabels } from './vehicleLabels';
 import { normalizeDrive } from '@/lib/drive';
 import { primaryPhone } from '@/lib/contact';
@@ -70,7 +70,7 @@ async function buildPostTemplate(
   opts: { sold?: boolean } = {}
 ): Promise<string> {
   const contact = await loadContact();
-  // Same four strings the poster puts on the image — see vehicleLabels.ts.
+  // Derived in one place so nothing downstream can disagree about them.
   const { last4, title, km, yearStr } = vehicleLabels(v);
   const priceMln = (Number(v.price) || 0) / 1_000_000;
   const price =
@@ -291,14 +291,11 @@ async function runTool(
       process.env.MESSENGER_AUTOPOST !== 'false' && process.env.MESSENGER_AUTOPOST !== '0';
     let fbNote = '';
     if (autopost) {
-      // The page gets a poster plus clean photos; the website keeps the
+      // The page gets the untouched photos; the website keeps the
       // watermarked ones. See fbAlbum.ts for why the two differ.
-      const album = await buildAlbum(doc, (await loadContact()).phone);
-      const r = await postToFeed(await buildPostTemplate(doc), album.urls);
+      const r = await postToFeed(await buildPostTemplate(doc), albumPhotos(doc));
       fbNote = r.ok
-        ? album.poster
-          ? ' Facebook-т постертой нийтэллээ.'
-          : ' Facebook-т нийтэллээ (постер зурагдсангүй).'
+        ? ' Facebook-т нийтэллээ.'
         : ' (FB-т нийтлэхэд алдаа — эрх шалга.)';
     }
 
@@ -366,8 +363,10 @@ async function runTool(
       process.env.MESSENGER_AUTOPOST !== 'false' && process.env.MESSENGER_AUTOPOST !== '0';
     let fbNote = '';
     if (autopost) {
-      const album = await buildAlbum(v, (await loadContact()).phone, { sold: true });
-      const r = await postToFeed(await buildPostTemplate(v, { sold: true }), album.urls);
+      const r = await postToFeed(
+        await buildPostTemplate(v, { sold: true }),
+        albumPhotos(v)
+      );
       fbNote = r.ok ? ' Facebook-т ЗАРАГДСАН пост орлоо.' : ' (FB пост алдаа — эрх шалга.)';
     }
     return {
