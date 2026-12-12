@@ -19,6 +19,7 @@ export interface Vehicle {
   downPercent?: number | null;
   transmission?: string;
   steering?: string;
+  drive?: string;
   fuel?: string;
   createdAt: string;
   updatedAt: string;
@@ -140,6 +141,7 @@ export interface VehicleFormData {
   downPercent: number | null;
   transmission: string;
   steering: string;
+  drive: string;
   fuel: string;
 }
 

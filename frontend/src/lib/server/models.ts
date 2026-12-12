@@ -24,6 +24,7 @@ const vehicleSchema = new Schema(
     downPercent: { type: Number, default: null },
     transmission: { type: String, default: '' },
     steering: { type: String, default: '' },
+    drive: { type: String, default: '' }, // Хөтлөгч: Урдаа/Хойноо/4WD/2WD
     fuel: { type: String, default: '' },
   },
   { timestamps: true }

@@ -211,6 +211,7 @@ export default async function VehicleDetailPage({ params }: Props) {
             <Spec label={t.detail.engine} value={vehicle.engine} />
             <Spec label={t.detail.transmission} value={vehicle.transmission || ''} />
             <Spec label={t.detail.steering} value={vehicle.steering || ''} />
+            <Spec label={t.detail.drive} value={vehicle.drive || ''} />
             <Spec label={t.detail.fuel} value={vehicle.fuel || ''} />
             <Spec label={t.detail.exteriorColor} value={vehicle.exteriorColor} />
             <Spec label={t.detail.interiorColor} value={vehicle.interiorColor} />

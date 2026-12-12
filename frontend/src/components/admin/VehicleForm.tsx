@@ -6,6 +6,7 @@ import ImageUploader from './ImageUploader';
 import VideoUploader from './VideoUploader';
 import { VehicleFormData, Vehicle } from '@/types';
 import { t } from '@/lib/labels';
+import { DRIVES } from '@/lib/drive';
 
 const TRANSMISSIONS = ['Автомат', 'Механик'];
 const STEERINGS = ['Зүүн', 'Баруун'];
@@ -29,6 +30,7 @@ const empty: VehicleFormData = {
   downPercent: null,
   transmission: '',
   steering: '',
+  drive: '',
   fuel: '',
 };
 
@@ -51,6 +53,7 @@ function fromVehicle(v: Vehicle): VehicleFormData {
     downPercent: v.downPercent ?? null,
     transmission: v.transmission ?? '',
     steering: v.steering ?? '',
+    drive: v.drive ?? '',
     fuel: v.fuel ?? '',
   };
 }
@@ -134,6 +137,14 @@ export default function VehicleForm({
             <select className="input" value={form.steering} onChange={(e) => set('steering', e.target.value)}>
               <option value="">{t.admin.form.selectOption}</option>
               {STEERINGS.map((o) => (
+                <option key={o} value={o}>{o}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t.admin.form.drive}>
+            <select className="input" value={form.drive} onChange={(e) => set('drive', e.target.value)}>
+              <option value="">{t.admin.form.selectOption}</option>
+              {DRIVES.map((o) => (
                 <option key={o} value={o}>{o}</option>
               ))}
             </select>

@@ -4,6 +4,7 @@ import { sortPhotosForDisplay } from './photoOrder';
 import { postToFeed } from './messenger';
 import { buildAlbum } from './fbAlbum';
 import { vehicleLabels } from './vehicleLabels';
+import { normalizeDrive } from '@/lib/drive';
 import { primaryPhone } from '@/lib/contact';
 
 /**
@@ -35,23 +36,29 @@ async function loadContact(): Promise<{
 }
 
 // Known specs for the commonly-sold models, so the bot doesn't ask about
-// things it can infer (steering, engine, fuel, transmission).
+// things it can infer (steering, engine, fuel, transmission, drive).
 function knownSpecs(
   brand: string,
   model: string
-): { engine: string; transmission: string; fuel: string; steering: string } {
+): { engine: string; transmission: string; fuel: string; steering: string; drive: string } {
   const b = brand.toLowerCase();
   const m = model.toLowerCase();
-  const out = { engine: '', transmission: '', fuel: '', steering: '' };
+  const out = { engine: '', transmission: '', fuel: '', steering: '', drive: '' };
   if (b === 'toyota') out.steering = 'Баруун';
   if (m.includes('prius')) {
     out.fuel = 'Хайбрид';
     out.transmission = 'Автомат';
     out.engine = /\b20\b|prius\s*20/.test(m) ? '1.5L Hybrid' : '1.8L Hybrid';
+    // Every Prius on this floor drives the front wheels, the 41 included, so
+    // that is one fewer question on the car they sell most of. The Japanese
+    // E-Four 4WD exists; if one ever arrives the staff can say so, and a
+    // stated value always wins over this.
+    out.drive = 'Урдаа';
   } else if (m.includes('sai')) {
     out.fuel = 'Хайбрид';
     out.transmission = 'Автомат';
     out.engine = '2.4L Hybrid';
+    out.drive = 'Урдаа';
   }
   return out;
 }
@@ -71,6 +78,12 @@ async function buildPostTemplate(
       ? `${priceMln.toLocaleString('en-US', { maximumFractionDigits: 1 })} сая₮`
       : `${(Number(v.price) || 0).toLocaleString('en-US')}₮`;
   const importYear = new Date().getFullYear();
+  // Cars entered before the drivetrain field existed have nothing stored. A
+  // Prius or a Sai we know regardless; anything else loses the line rather
+  // than being guessed at — guessing is how every ad came to say "Урдаа".
+  const drive =
+    String(v.drive || '').trim() ||
+    knownSpecs(String(v.brand || ''), String(v.model || '')).drive;
 
   const lines = [
     ...(opts.sold ? ['✅ЗАРАГДСАН✅'] : []),
@@ -80,7 +93,7 @@ async function buildPostTemplate(
     `📌Орж ирсэн: ${importYear} он гаальтай`,
     `📌${km}км гүйлттэй`,
     v.engine ? `📌Хөдөлгүүр: ${v.engine} 🌱` : null,
-    `📌Хөтлөгч: Урдаа⚙️`,
+    drive ? `📌Хөтлөгч: ${drive}⚙️` : null,
     v.description ? `📌${v.description}` : null,
     `📌НӨАТ баримт олгоно`,
     `🌐 Victory Car-ийн албан ёсны вэбсайтаар зочлоод:`,
@@ -127,6 +140,7 @@ const SYSTEM_PROMPT = `Та бол VictoryCar-ийн каталогт машин
 5. Үнэ
 6. Гадна өнгө
 7. Дотор өнгө
+8. Хөтлөгч (Prius, Sai бол асуухгүй)
 
 Нэг мессежд хэдийг ч өгч болно — өгснийг ав, дутууг НЭГ мөрөнд асуу. Ж: "Дутуу: үнэ, дотор өнгө."
 Цуглуулах явцад авснаа давтаж харуулахгүй, зөвхөн дутууг асуу.
@@ -137,7 +151,13 @@ const SYSTEM_PROMPT = `Та бол VictoryCar-ийн каталогт машин
 
 АВТОМАТ (асуухгүй):
 - Марк: өгөөгүй бол Toyota. Машиныг загвараар нэрл ("Prius 41"), өөр марк хэлбэл түүнийг ав.
-- Toyota → жолоо Баруун. Prius 20 → 1.5L Hybrid; Prius 30/40/41 → 1.8L Hybrid; Sai → 2.4L Hybrid. Prius/Sai бүгд Хайбрид, Автомат.
+- Toyota → жолоо Баруун. Prius 20 → 1.5L Hybrid; Prius 30/40/41 → 1.8L Hybrid; Sai → 2.4L Hybrid. Prius/Sai бүгд Хайбрид, Автомат, хөтлөгч Урдаа.
+
+ХӨТЛӨГЧ:
+- Сонголт зөвхөн дөрөв: Урдаа / Хойноо / 4WD / 2WD. Өөр юм бичихгүй.
+- Prius, Sai бол АСУУХГҮЙ — Урдаа гэж өөрөө бөгл.
+- Бусад загвар бол асууна. Асуухдаа дөрвөн сонголтыг нэг мөрөнд дурд: "Хөтлөгч: Урдаа / Хойноо / 4WD / 2WD?"
+- Ажилтан "урдаа хөтөлдөг", "хойноо", "4вд", "фронт" гэх мэтээр хэлж болно — дөрвөн сонголтын аль нэг болгож хөрвүүлээд дамжуул.
 
 ЗУРАГ:
 - Зураг ирэхэд систем "[N зураг ирлээ, нийт M]" гэж мэдэгдэнэ.
@@ -146,7 +166,7 @@ const SYSTEM_PROMPT = `Та бол VictoryCar-ийн каталогт машин
 
 БАТАЛГААЖУУЛАЛТ:
 - Бүх талбар + зураг бүрдмэгц ШУУД, дахин юу ч асуулгүй, бүх мэдээллийг мөр мөрөөр харуулаад "Зөв бол confirm гэж бичээрэй." гэ.
-- Эмхэтгэлийн мөрүүд: Загвар, Арал (сүүлийн 4), Он (сартай бол "2015 оны 11 сар"), Гүйлт, Үнэ, Гадна өнгө, Дотор өнгө, Хөдөлгүүр/Хайрцаг/Жолоо, Зураг N.
+- Эмхэтгэлийн мөрүүд: Загвар, Арал (сүүлийн 4), Он (сартай бол "2015 оны 11 сар"), Гүйлт, Үнэ, Гадна өнгө, Дотор өнгө, Хөдөлгүүр/Хайрцаг/Жолоо/Хөтлөгч, Зураг N.
 - Үнэ, гүйлтийг цэгээр тусгаарлаж нэгжтэй харуул: 20.000.000₮, 120.000 км.
 - "confirm" гэсэн үед Л publish_vehicle дууд.
 - Нийтлэгдсэний дараа tool-ийн үр дүнг нэг мөрөөр дамжуул. Урилга нэмэхгүй.
@@ -179,6 +199,11 @@ const tools: Anthropic.Tool[] = [
         transmission: { type: 'string', description: 'Автомат/Механик' },
         fuel: { type: 'string', description: 'Бензин/Дизель/Хайбрид/Цахилгаан/Хий' },
         steering: { type: 'string', description: 'Жолоо: Баруун/Зүүн (Toyota → Баруун)' },
+        drive: {
+          type: 'string',
+          enum: ['Урдаа', 'Хойноо', '4WD', '2WD'],
+          description: 'Хөтлөгч. Prius, Sai бол Урдаа (асуухгүй), бусад загвар дээр асууна.',
+        },
         exteriorColor: { type: 'string' },
         interiorColor: { type: 'string' },
         description: { type: 'string' },
@@ -220,6 +245,9 @@ async function runTool(
     const transmission = (input.transmission || '').trim() || specs.transmission;
     const fuel = (input.fuel || '').trim() || specs.fuel;
     const steering = (input.steering || '').trim() || specs.steering;
+    // Whatever the model paraphrased it as, reduced to one of the four; an
+    // unreadable answer leaves it to what we know about the model.
+    const drive = normalizeDrive(input.drive) || specs.drive;
 
     // Append the chassis last-4 as "#XXXX" so same-model cars stay distinct.
     let modelName = baseModel;
@@ -249,6 +277,7 @@ async function runTool(
       transmission,
       fuel,
       steering,
+      drive,
       exteriorColor: input.exteriorColor || '',
       interiorColor: input.interiorColor || '',
       description: input.description || '',

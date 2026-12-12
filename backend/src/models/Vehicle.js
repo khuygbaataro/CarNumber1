@@ -25,6 +25,7 @@ const vehicleSchema = new mongoose.Schema(
     downPercent: { type: Number, default: null },
     transmission: { type: String, default: '' }, // Автомат / Механик
     steering: { type: String, default: '' }, // Зүүн / Баруун
+    drive: { type: String, default: '' }, // Хөтлөгч: Урдаа / Хойноо / 4WD / 2WD
     fuel: { type: String, default: '' }, // Бензин / Дизель / Хайбрид / Цахилгаан / Хий
   },
   { timestamps: true }
