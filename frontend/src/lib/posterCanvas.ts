@@ -68,16 +68,16 @@ export const POSTER_LAYOUTS: Record<PosterFormat, PosterLayout> = {
   // 9:16 — reels and stories. Only W, H and photoRatio are read for this
   // shape: the modal sizes the canvas from the first two and crops the
   // photo to the third, and drawReel lays out everything else itself.
-  // The reel photo is a band across the middle, full width — so the ratio
-  // is of 1080, not of the 968 column, and it is roughly 3:2 landscape.
-  // drawReel gives the band whatever the type leaves, so this is the shape
-  // to ask Cloudinary for, not a promise of the height drawn.
+  // The reel photo runs full width from under the name down to the price,
+  // so the ratio is of 1080, not of the 968 column, and it comes out near
+  // four fifths of that. drawReel gives the band whatever the type leaves
+  // — this is the shape to ask Cloudinary for, not the height drawn.
   reel: {
     format: 'reel',
     W: 1080,
     H: 1920,
     k: 1.2,
-    photoRatio: 0.65,
+    photoRatio: 0.74,
     M,
     CW,
     headerY: 70,
@@ -786,7 +786,9 @@ function drawFooter(ctx: Ctx, c: PosterContent, L: PosterLayout) {
  * what it takes to start, and how old it is and how far it has run. The
  * monthly instalment came off because it cannot be shown honestly without
  * the term and the rate beside it, and a figure that needs its small
- * print read is a figure for the website.
+ * print read is a figure for the website. So did the phone number, the
+ * web address and the showroom's address: a reel is answered by tapping
+ * the profile, not by reading a line off a frame that is already moving.
  *
  * The player draws its own furniture over the frame. Instagram's header
  * covers roughly the first 250px of a 1920-tall poster; the caption, the
@@ -805,8 +807,19 @@ const REEL = {
   safeTop: 262,
   /** Nothing is drawn below this line. */
   safeBottom: 1624,
-  /** Air between the photo and the type on either side of it. */
-  gap: 56,
+  /**
+   * And nothing is drawn flush against either line. Where the player's
+   * furniture actually starts is an estimate off a handful of phones, and
+   * a line touching that estimate looks crowded even on the ones it clears.
+   */
+  clear: 40,
+  /**
+   * How much of the photo each end gives to the dissolve, as a share of
+   * its height. The bottom gets more: the price sits under it and wants
+   * ground that is properly black, while the top only meets the name.
+   */
+  fadeTop: 0.24,
+  fadeBottom: 0.26,
   /**
    * The photo takes the room the type leaves, up to here. The cap stops a
    * short name and a bare offer poster from turning it into a billboard
@@ -876,7 +889,7 @@ function wrapLines(
 
 /** Draws the whole 9:16 poster, background included. */
 function drawReel(ctx: Ctx, c: PosterContent) {
-  const { W, H, M, safeTop, safeBottom, gap } = REEL;
+  const { W, H, M, safeTop, safeBottom } = REEL;
   const CW = W - M * 2;
 
   ctx.fillStyle = BLACK;
@@ -884,7 +897,7 @@ function drawReel(ctx: Ctx, c: PosterContent) {
 
   // ------------------------------------------------------------- the head
   // What the car is, at the top, where a reader starts.
-  let head = safeTop;
+  let head = safeTop + REEL.clear;
 
   const badge = c.badge.trim().toUpperCase();
   if (badge) {
@@ -929,15 +942,17 @@ function drawReel(ctx: Ctx, c: PosterContent) {
 
   const bannerH = banner ? 62 : 0;
   const priceH = priceSize ? 34 + priceSize + 16 : 0;
-  const figuresH = figures.length ? 172 : 0;
-  const phoneH = c.phone ? 62 : 0;
-  let y = safeBottom - (bannerH + priceH + figuresH + phoneH);
+  const figuresH = figures.length ? 150 : 0;
+  let y = safeBottom - REEL.clear - (bannerH + priceH + figuresH);
 
   // -------------------------------------------------------------- the photo
-  const bandTop = head + gap;
-  const bandH = y - gap - bandTop;
-  const photoH = Math.min(REEL.maxPhotoH, bandH);
-  const photoY = bandTop + Math.round((bandH - photoH) / 2);
+  // The photo takes the whole middle and dissolves into the page at both
+  // ends instead of stopping at a line. Two hard edges across a reel read
+  // as a picture pasted onto a card; a dissolve reads as one surface. It
+  // is also what lets the band run right up to the type — the first and
+  // last inches are already black, so nothing has to be held apart by air.
+  const photoY = head;
+  const photoH = Math.min(REEL.maxPhotoH, y - photoY);
 
   if (photoH >= REEL.minPhotoH) {
     if (c.photo) {
@@ -958,6 +973,28 @@ function drawReel(ctx: Ctx, c: PosterContent) {
       ctx.fillText(t.common.noImage, W / 2, photoY + photoH / 2);
       ctx.textAlign = 'left';
     }
+
+    const top = Math.round(photoH * REEL.fadeTop);
+    const bottom = Math.round(photoH * REEL.fadeBottom);
+
+    const intoTop = ctx.createLinearGradient(0, photoY, 0, photoY + top);
+    intoTop.addColorStop(0, BLACK);
+    intoTop.addColorStop(0.45, 'rgba(13, 12, 10, 0.55)');
+    intoTop.addColorStop(1, 'rgba(13, 12, 10, 0)');
+    ctx.fillStyle = intoTop;
+    ctx.fillRect(0, photoY, W, top);
+
+    const intoFoot = ctx.createLinearGradient(
+      0,
+      photoY + photoH - bottom,
+      0,
+      photoY + photoH
+    );
+    intoFoot.addColorStop(0, 'rgba(13, 12, 10, 0)');
+    intoFoot.addColorStop(0.55, 'rgba(13, 12, 10, 0.55)');
+    intoFoot.addColorStop(1, BLACK);
+    ctx.fillStyle = intoFoot;
+    ctx.fillRect(0, photoY + photoH - bottom, W, bottom);
   }
 
   // --------------------------------------------------------------- the foot
@@ -996,16 +1033,6 @@ function drawReel(ctx: Ctx, c: PosterContent) {
       fillAmount(ctx, tile.value, x, y + 114, size);
     });
     y += figuresH;
-  }
-
-  // The number to ring, and nothing under it. The website, the address and
-  // the leasing footnote were all read off a frame the caption covers;
-  // they live on the car's own page, which is where the website line was
-  // sending people anyway.
-  if (c.phone) {
-    fitSize(ctx, c.phone, 700, c.fontStack, CW, 54, 32);
-    ctx.fillStyle = WHITE;
-    ctx.fillText(c.phone, M, y + 46);
   }
 }
 
