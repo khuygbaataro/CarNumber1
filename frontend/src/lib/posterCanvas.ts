@@ -839,7 +839,28 @@ const REEL_LEAD = 1.04;
  * at all, and this line is the only thing holding the price apart from
  * the figures under it.
  */
-const REEL_RULE = 'rgba(247, 243, 234, 0.16)';
+const REEL_RULE = 'rgba(247, 243, 234, 0.2)';
+
+/**
+ * The reel's ground, at the showroom's asking lighter than the feed
+ * poster's near-black.
+ *
+ * On a 4:5 post the black is a thin surround; on a 9:16 the strips above
+ * and below the photo are most of what is on screen, and at that size
+ * #0d0c0a stops being a colour and becomes a hole in the feed — the
+ * poster reads as a gap between two posts rather than as a card. Lifting
+ * it to a warm charcoal costs nothing in contrast (white still sits at
+ * 14:1 on it, the gold at 7:1) and gives the thing a surface.
+ *
+ * RGB is kept alongside because the photo dissolves into this colour and
+ * a canvas gradient needs it channel by channel. The two must not drift
+ * apart or the fade will end on a shade the background is not.
+ */
+const REEL_BG = '#2d2821';
+const REEL_BG_RGB = '45, 40, 33';
+
+/** The no-photo placeholder, a shade up from the ground it sits on. */
+const REEL_EMPTY = '#39332a';
 
 /**
  * The largest size in [min, max] at which `text` wraps into at most
@@ -892,7 +913,7 @@ function drawReel(ctx: Ctx, c: PosterContent) {
   const { W, H, M, safeTop, safeBottom } = REEL;
   const CW = W - M * 2;
 
-  ctx.fillStyle = BLACK;
+  ctx.fillStyle = REEL_BG;
   ctx.fillRect(0, 0, W, H);
 
   // ------------------------------------------------------------- the head
@@ -965,7 +986,7 @@ function drawReel(ctx: Ctx, c: PosterContent) {
       drawCover(ctx, c.photo, 0, photoY, W, photoH);
       ctx.restore();
     } else {
-      ctx.fillStyle = TILE_BG;
+      ctx.fillStyle = REEL_EMPTY;
       ctx.fillRect(0, photoY, W, photoH);
       ctx.fillStyle = MUTED;
       ctx.font = font(500, 38, c.fontStack);
@@ -978,9 +999,9 @@ function drawReel(ctx: Ctx, c: PosterContent) {
     const bottom = Math.round(photoH * REEL.fadeBottom);
 
     const intoTop = ctx.createLinearGradient(0, photoY, 0, photoY + top);
-    intoTop.addColorStop(0, BLACK);
-    intoTop.addColorStop(0.45, 'rgba(13, 12, 10, 0.55)');
-    intoTop.addColorStop(1, 'rgba(13, 12, 10, 0)');
+    intoTop.addColorStop(0, REEL_BG);
+    intoTop.addColorStop(0.45, `rgba(${REEL_BG_RGB}, 0.55)`);
+    intoTop.addColorStop(1, `rgba(${REEL_BG_RGB}, 0)`);
     ctx.fillStyle = intoTop;
     ctx.fillRect(0, photoY, W, top);
 
@@ -990,9 +1011,9 @@ function drawReel(ctx: Ctx, c: PosterContent) {
       0,
       photoY + photoH
     );
-    intoFoot.addColorStop(0, 'rgba(13, 12, 10, 0)');
-    intoFoot.addColorStop(0.55, 'rgba(13, 12, 10, 0.55)');
-    intoFoot.addColorStop(1, BLACK);
+    intoFoot.addColorStop(0, `rgba(${REEL_BG_RGB}, 0)`);
+    intoFoot.addColorStop(0.55, `rgba(${REEL_BG_RGB}, 0.55)`);
+    intoFoot.addColorStop(1, REEL_BG);
     ctx.fillStyle = intoFoot;
     ctx.fillRect(0, photoY + photoH - bottom, W, bottom);
   }
