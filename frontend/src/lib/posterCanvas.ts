@@ -68,13 +68,16 @@ export const POSTER_LAYOUTS: Record<PosterFormat, PosterLayout> = {
   // 9:16 — reels and stories. Only W, H and photoRatio are read for this
   // shape: the modal sizes the canvas from the first two and crops the
   // photo to the third, and drawReel lays out everything else itself.
-  // photoRatio is the full-bleed photo's, 1080 across rather than 968.
+  // The reel photo is a band across the middle, full width — so the ratio
+  // is of 1080, not of the 968 column, and it is roughly 3:2 landscape.
+  // drawReel gives the band whatever the type leaves, so this is the shape
+  // to ask Cloudinary for, not a promise of the height drawn.
   reel: {
     format: 'reel',
     W: 1080,
     H: 1920,
     k: 1.2,
-    photoRatio: 0.82,
+    photoRatio: 0.65,
     M,
     CW,
     headerY: 70,
@@ -778,43 +781,52 @@ function drawFooter(ctx: Ctx, c: PosterContent, L: PosterLayout) {
 /**
  * The 9:16 poster is drawn on its own rather than as a taller feed post.
  *
- * Two things make it a different object. It is watched full screen at
- * arm's length, so it carries less: the photo, the car, the price, and the
- * two figures that decide whether somebody calls. The frames, corner tags
- * and filled boxes that give a feed post its edges are noise at that size
- * — on a phone the photo already is the edge.
+ * It is watched full screen at arm's length while a thumb hovers over it,
+ * so it carries four facts and stops: what the car is, what it costs,
+ * what it takes to start, and how old it is and how far it has run. The
+ * monthly instalment came off because it cannot be shown honestly without
+ * the term and the rate beside it, and a figure that needs its small
+ * print read is a figure for the website.
  *
- * And the player draws its own furniture over it. Instagram's header
- * covers roughly the first 250px of a 1920-tall frame; the caption, the
- * audio line and the action rail cover the last 300. Everything that has
- * to be READ is kept between those two marks, and only the photo runs
- * underneath, where losing an inch of sky costs nothing. The old layout
- * put the whole contact bar at y=1684 — phone, website and address all
- * sat under the caption, where nobody ever saw them.
+ * The player draws its own furniture over the frame. Instagram's header
+ * covers roughly the first 250px of a 1920-tall poster; the caption, the
+ * audio line and the action rail cover the last 300. So everything lives
+ * between those two marks — the name at the top of that band, the figures
+ * hung from the bottom of it, and the photo taking whatever is left in
+ * the middle. The bands left bare above and below come out close to equal,
+ * and that is what holds the thing together rather than any ruled line.
  */
 const REEL = {
   W: 1080,
   H: 1920,
   /** Side margin. Wider than the feed's — this is held in one hand. */
   M: 76,
-  /** Nothing that has to be read goes above this line. */
+  /** Nothing is drawn above this line. */
   safeTop: 262,
-  /** Nothing that has to be read goes below this line. */
+  /** Nothing is drawn below this line. */
   safeBottom: 1624,
+  /** Air between the photo and the type on either side of it. */
+  gap: 56,
   /**
-   * The floor on the photo. It is low on purpose: when a long name needs
-   * the room, the photo gives it up rather than the type sliding down
-   * under the caption. 1080 x 560 is still a wide strip of car.
+   * The photo takes the room the type leaves, up to here. The cap stops a
+   * short name and a bare offer poster from turning it into a billboard
+   * with a caption; in practice the type asks for more than this leaves.
    */
-  minPhotoH: 560,
-  /** And never grows past here, so the type keeps its footing. */
-  maxPhotoH: 1120,
-  /** Air between the photo and the first line of type. */
-  gap: 58,
+  maxPhotoH: 1000,
+  /** Below this there is no photo worth showing, so none is drawn. */
+  minPhotoH: 160,
 };
 
 /** Title leading, as a share of the type size. */
 const REEL_LEAD = 1.04;
+
+/**
+ * The reel's one hairline. TILE_LINE is the border of a tile that has a
+ * lighter fill behind it; ruled straight onto the black it cannot be seen
+ * at all, and this line is the only thing holding the price apart from
+ * the figures under it.
+ */
+const REEL_RULE = 'rgba(247, 243, 234, 0.16)';
 
 /**
  * The largest size in [min, max] at which `text` wraps into at most
@@ -864,202 +876,136 @@ function wrapLines(
 
 /** Draws the whole 9:16 poster, background included. */
 function drawReel(ctx: Ctx, c: PosterContent) {
-  const { W, H, M, safeTop, safeBottom } = REEL;
+  const { W, H, M, safeTop, safeBottom, gap } = REEL;
   const CW = W - M * 2;
 
   ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, W, H);
 
-  // ----------------------------------------------------- measure the column
-  // The type is hung from the safe bottom rather than stacked downwards
-  // from the photo. A two-line model name then takes its room out of the
-  // photo, which has room to spare, instead of pushing the phone number
-  // under the caption — which is exactly where it used to end up.
-  const title = c.title.trim().toUpperCase();
-  const tl = wrapLines(ctx, title, c.fontStack, 700, CW, 92, 52, 2);
+  // ------------------------------------------------------------- the head
+  // What the car is, at the top, where a reader starts.
+  let head = safeTop;
 
-  const meta = c.chips
-    .filter((chip) => chip.value)
-    .map((chip) => `${chip.label} ${chip.value}`)
-    .join('   ·   ')
-    .toUpperCase();
-  const banner = c.banner.trim().toUpperCase();
-  const price = c.tiles.find((tile) => tile.accent);
-  const rest = c.tiles.filter((tile) => !tile.accent).slice(0, 2);
-  const hasContact = Boolean(c.phone || c.website || c.address);
-
-  const titleH = tl.lines.length * Math.round(tl.size * REEL_LEAD);
-  const metaH = meta ? 52 : 0;
-  const bannerH = banner ? 50 : 0;
-  const priceH = price?.value ? 128 : 0;
-  const noteH = c.note ? 42 : 0;
-  const restH = rest.length ? 126 : 0;
-  const contactH = hasContact
-    ? 46 + (c.phone || c.website ? 64 : 0) + (c.address ? 42 : 0)
-    : 0;
-
-  const total = titleH + metaH + bannerH + priceH + noteH + restH + contactH;
-  let y = Math.max(safeTop + 120, safeBottom - total);
-  const photoH = Math.min(
-    REEL.maxPhotoH,
-    Math.max(REEL.minPhotoH, Math.round(y - REEL.gap))
-  );
-  // Clamping the photo UP can push its bottom edge past where the type
-  // starts, and then the title is drawn over the last inch of the car.
-  // Whichever way the clamp went, the type starts below the photo.
-  y = Math.max(y, photoH + REEL.gap);
-
-  // -------------------------------------------------------------- the photo
-  if (c.photo) {
-    // drawCover paints the whole image at cover scale and lets it hang
-    // outside the box — the feed poster's rounded clip was hiding that.
-    // Without a clip of its own the overhang lands under the title.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, W, photoH);
-    ctx.clip();
-    drawCover(ctx, c.photo, 0, 0, W, photoH);
-    ctx.restore();
-  } else {
-    ctx.fillStyle = TILE_BG;
-    ctx.fillRect(0, 0, W, photoH);
-    ctx.fillStyle = MUTED;
-    ctx.font = font(500, 38, c.fontStack);
-    ctx.textAlign = 'center';
-    ctx.fillText(t.common.noImage, W / 2, photoH / 2);
-    ctx.textAlign = 'left';
-  }
-
-  // The photo ends in a fade, not an edge. A hard line across a reel reads
-  // as two pictures stacked, and the type below needs ground that is
-  // actually solid rather than whatever the car happened to be parked on.
-  const fadeTop = Math.round(photoH * 0.5);
-  const fade = ctx.createLinearGradient(0, fadeTop, 0, photoH);
-  fade.addColorStop(0, 'rgba(13, 12, 10, 0)');
-  fade.addColorStop(0.6, 'rgba(13, 12, 10, 0.72)');
-  fade.addColorStop(1, BLACK);
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, fadeTop, W, photoH - fadeTop);
-
-  // Outlined, not filled: there is one gold block on this poster and the
-  // price has first claim on it.
   const badge = c.badge.trim().toUpperCase();
   if (badge) {
+    // Outlined, not filled: there is one gold block on this poster and
+    // the price has first claim on it.
     const h = 62;
     const track = 6;
     ctx.font = font(600, 27, c.fontStack);
     const w = measureTracked(ctx, badge, track) + 56;
-    roundRectPath(ctx, M, safeTop, w, h, h / 2);
-    ctx.fillStyle = 'rgba(13, 12, 10, 0.45)';
-    ctx.fill();
+    roundRectPath(ctx, M, head, w, h, h / 2);
     ctx.strokeStyle = GOLD;
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = GOLD;
-    fillTracked(ctx, badge, M + 28, safeTop + h / 2 + 9, track);
+    fillTracked(ctx, badge, M + 28, head + h / 2 + 9, track);
+    head += h + 30;
   }
 
-  // The mark sits on the fade, where the photo has already gone dark.
-  const logoH = 94;
-  const logoY = photoH - logoH - 46;
-  if (c.logo) {
-    drawContainLeft(ctx, c.logo, M, logoY, 300, logoH);
-  } else if (c.companyName) {
-    const name = c.companyName.toUpperCase();
-    const size = fitSize(ctx, name, 700, c.fontStack, 440, 42, 24, 3);
-    ctx.fillStyle = GOLD;
-    fillTracked(ctx, name, M, logoY + logoH / 2 + size * 0.35, 3);
-  }
-
-  // --------------------------------------------------------------- the type
+  const title = c.title.trim().toUpperCase();
+  const tl = wrapLines(ctx, title, c.fontStack, 700, CW, 92, 52, 2);
   if (tl.lines.length) {
+    const lead = Math.round(tl.size * REEL_LEAD);
     ctx.font = font(700, tl.size, c.fontStack);
     ctx.fillStyle = WHITE;
-    const lead = Math.round(tl.size * REEL_LEAD);
     tl.lines.forEach((line, i) => {
-      fillTracked(ctx, line, M, y + Math.round(tl.size * 0.78) + i * lead, 1);
+      fillTracked(ctx, line, M, head + Math.round(tl.size * 0.78) + i * lead, 1);
     });
-    y += titleH;
+    head += tl.lines.length * lead;
   }
 
-  if (meta) {
-    ctx.font = font(500, 30, c.fontStack);
-    ctx.fillStyle = MUTED;
-    fillTracked(ctx, ellipsize(ctx, meta, CW, 2), M, y + 34, 2);
-    y += metaH;
+  // ------------------------------------------------------ the foot, measured
+  // Measured before the photo is drawn, because the photo gets what is
+  // left over. A two-line name then costs an inch of car, which the photo
+  // can spare, instead of pushing the price down under the caption.
+  const banner = c.banner.trim().toUpperCase();
+  const price = c.tiles.find((tile) => tile.accent);
+  const figures = c.tiles.filter((tile) => !tile.accent).slice(0, 3);
+
+  const priceSize = price?.value
+    ? fitSize(ctx, price.value, 700, c.fontStack, CW, 124, 64)
+    : 0;
+
+  const bannerH = banner ? 62 : 0;
+  const priceH = priceSize ? 34 + priceSize + 16 : 0;
+  const figuresH = figures.length ? 172 : 0;
+  const phoneH = c.phone ? 62 : 0;
+  let y = safeBottom - (bannerH + priceH + figuresH + phoneH);
+
+  // -------------------------------------------------------------- the photo
+  const bandTop = head + gap;
+  const bandH = y - gap - bandTop;
+  const photoH = Math.min(REEL.maxPhotoH, bandH);
+  const photoY = bandTop + Math.round((bandH - photoH) / 2);
+
+  if (photoH >= REEL.minPhotoH) {
+    if (c.photo) {
+      // drawCover paints the whole image at cover scale and lets it hang
+      // outside the box, so the box has to be a clip as well as a frame.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, photoY, W, photoH);
+      ctx.clip();
+      drawCover(ctx, c.photo, 0, photoY, W, photoH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = TILE_BG;
+      ctx.fillRect(0, photoY, W, photoH);
+      ctx.fillStyle = MUTED;
+      ctx.font = font(500, 38, c.fontStack);
+      ctx.textAlign = 'center';
+      ctx.fillText(t.common.noImage, W / 2, photoY + photoH / 2);
+      ctx.textAlign = 'left';
+    }
   }
 
+  // --------------------------------------------------------------- the foot
   if (banner) {
     ctx.font = font(600, 27, c.fontStack);
     ctx.fillStyle = WHITE;
-    fillTracked(ctx, ellipsize(ctx, banner, CW, 5), M, y + 34, 5);
+    fillTracked(ctx, ellipsize(ctx, banner, CW, 5), M, y + 30, 5);
     y += bannerH;
   }
 
   if (price?.value) {
-    const size = fitSize(ctx, price.value, 700, c.fontStack, CW, 118, 64);
+    ctx.font = font(600, 24, c.fontStack);
+    ctx.fillStyle = MUTED;
+    fillTracked(ctx, price.label.toUpperCase(), M, y + 24, 4);
+    ctx.font = font(700, priceSize, c.fontStack);
     ctx.fillStyle = GOLD;
-    fillAmount(ctx, price.value, M, y + Math.round(size * 0.82), size);
+    fillAmount(ctx, price.value, M, y + 34 + Math.round(priceSize * 0.82), priceSize);
     y += priceH;
   }
 
-  if (c.note) {
-    fitSize(ctx, c.note, 500, c.fontStack, CW, 26, 17);
-    ctx.fillStyle = '#7a7467';
-    ctx.fillText(ellipsize(ctx, c.note, CW, 0), M, y + 28);
-    y += noteH;
-  }
-
-  // Labels over values, separated by white space and one rule. Boxes round
-  // them would say they are separate things; they are one sentence about
-  // the same car.
-  if (rest.length) {
-    ctx.fillStyle = TILE_LINE;
+  // Labels over values, separated by white space and one rule. Boxes
+  // round them would say they are separate things; they are one sentence
+  // about the same car.
+  if (figures.length) {
+    ctx.fillStyle = REEL_RULE;
     ctx.fillRect(M, y + 16, CW, 2);
-    const colW = CW / rest.length;
-    rest.forEach((tile, i) => {
+    const colW = CW / figures.length;
+    figures.forEach((tile, i) => {
       const x = M + i * colW;
       const room = colW - 24;
-      const label = tile.note
-        ? `${tile.label} · ${tile.note}`.toUpperCase()
-        : tile.label.toUpperCase();
       ctx.font = font(600, 24, c.fontStack);
       ctx.fillStyle = MUTED;
-      fillTracked(ctx, ellipsize(ctx, label, room, 4), x, y + 58, 4);
-      const size = fitSize(ctx, tile.value, 700, c.fontStack, room, 56, 32);
+      fillTracked(ctx, ellipsize(ctx, tile.label.toUpperCase(), room, 4), x, y + 58, 4);
+      const size = fitSize(ctx, tile.value, 700, c.fontStack, room, 54, 28);
       ctx.fillStyle = WHITE;
-      fillAmount(ctx, tile.value, x, y + 116, size);
+      fillAmount(ctx, tile.value, x, y + 114, size);
     });
-    y += restH;
+    y += figuresH;
   }
 
-  if (!hasContact) return;
-
-  ctx.fillStyle = TILE_LINE;
-  ctx.fillRect(M, y + 22, CW, 2);
-  y += 46;
-
-  if (c.phone || c.website) {
-    let right = W - M;
-    if (c.website) {
-      const size = fitSize(ctx, c.website, 700, c.fontStack, 380, 34, 22, 2);
-      ctx.fillStyle = GOLD;
-      const w = measureTracked(ctx, c.website, 2);
-      fillTracked(ctx, c.website, right - w, y + 44 - Math.round(size * 0.1), 2);
-      right -= w + 30;
-    }
-    if (c.phone) {
-      fitSize(ctx, c.phone, 700, c.fontStack, right - M, 52, 30);
-      ctx.fillStyle = WHITE;
-      ctx.fillText(c.phone, M, y + 46);
-    }
-    y += 64;
-  }
-
-  if (c.address) {
-    fitSize(ctx, c.address, 500, c.fontStack, CW, 25, 17);
-    ctx.fillStyle = MUTED;
-    ctx.fillText(ellipsize(ctx, c.address, CW, 0), M, y + 28);
+  // The number to ring, and nothing under it. The website, the address and
+  // the leasing footnote were all read off a frame the caption covers;
+  // they live on the car's own page, which is where the website line was
+  // sending people anyway.
+  if (c.phone) {
+    fitSize(ctx, c.phone, 700, c.fontStack, CW, 54, 32);
+    ctx.fillStyle = WHITE;
+    ctx.fillText(c.phone, M, y + 46);
   }
 }
 

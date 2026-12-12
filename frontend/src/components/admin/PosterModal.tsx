@@ -7,6 +7,7 @@ import { t } from '@/lib/labels';
 import { DEFAULT_LOAN_CONFIG } from '@/lib/loan';
 import { formatMileage, formatPrice, formatYearShort } from '@/lib/format';
 import { primaryPhone } from '@/lib/contact';
+import { splitStockCode } from '@/lib/vehicle';
 import {
   POSTER_ADDRESS_FALLBACK,
   posterBranding,
@@ -193,31 +194,46 @@ export default function PosterModal({
     // schedule to show, so those two become figures in their own right —
     // which is all a passer-by needs before deciding to come and look.
     const offer = template === 'offer';
+    const reel = format === 'reel';
+
+    // The reel carries four figures and stops: price, down payment, year,
+    // mileage. The monthly instalment goes with a footnote about the term
+    // and the rate, and a figure that needs its small print read is a
+    // figure for the website, not for something scrolling past.
+    const priceTile = { label: t.admin.poster.priceLabel, value: price, accent: true };
+    const yearTile = { label: t.admin.poster.yearLabel, value: year };
+    const mileageTile = { label: t.admin.poster.mileageLabel, value: mileage };
+    const downTile = {
+      label: t.admin.poster.downLabel,
+      value: formatPrice(figures.downAmount),
+    };
+
     drawPoster(canvas, {
       variant: offer ? 'offer' : 'standard',
-      title: `${vehicle.brand} ${vehicle.model}`,
-      chips: offer
-        ? []
-        : [
-            { label: t.admin.poster.yearChip, value: year },
-            { label: t.admin.poster.mileageChip, value: mileage },
-          ],
+      // Without the stock code: "#7638" is how the showroom finds the car
+      // on its own lot, and it means nothing to anyone reading the poster.
+      title: `${vehicle.brand} ${splitStockCode(vehicle.model).name || vehicle.model}`,
+      chips:
+        offer || reel
+          ? []
+          : [
+              { label: t.admin.poster.yearChip, value: year },
+              { label: t.admin.poster.mileageChip, value: mileage },
+            ],
       tiles: offer
-        ? [
-            { label: t.admin.poster.priceLabel, value: price, accent: true },
-            { label: t.admin.poster.yearLabel, value: year },
-            { label: t.admin.poster.mileageLabel, value: mileage },
-          ].filter((tile) => tile.value)
-        : [
-            { label: t.admin.poster.priceLabel, value: price, accent: true },
-            { label: t.admin.poster.downLabel, value: formatPrice(figures.downAmount) },
-            {
-              label: t.admin.poster.monthlyLabel,
-              value: formatPrice(figures.monthly),
-              note: `${figures.term} ${t.common.months}`,
-            },
-          ],
-      note: offer ? '' : t.admin.poster.termNote(figures.term, figures.rate),
+        ? [priceTile, yearTile, mileageTile].filter((tile) => tile.value)
+        : reel
+          ? [priceTile, downTile, yearTile, mileageTile].filter((tile) => tile.value)
+          : [
+              priceTile,
+              downTile,
+              {
+                label: t.admin.poster.monthlyLabel,
+                value: formatPrice(figures.monthly),
+                note: `${figures.term} ${t.common.months}`,
+              },
+            ],
+      note: offer || reel ? '' : t.admin.poster.termNote(figures.term, figures.rate),
       banner: offer ? banner.trim() : '',
       phone: phone.trim(),
       website: website.trim().toUpperCase(),

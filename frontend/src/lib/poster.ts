@@ -86,6 +86,39 @@ export function posterWebsite(): string {
 }
 
 /**
+ * A Cloudinary transformation segment: comma-joined `key_value` pairs, the
+ * key one to three letters. Folder names and the public id are not shaped
+ * like that, which is how the two are told apart in a delivery URL.
+ */
+const CLOUDINARY_TRANSFORM = /^[a-z]{1,3}_[^/]+$/;
+
+/**
+ * The same photo without the brand watermark burned over it.
+ *
+ * Uploaded car photos are stored as a delivery URL with the watermark in
+ * the transformation rather than in the file — see the upload controller.
+ * Out on the web that mark is the whole point. On a poster it is a second
+ * logo and a second phone number printed across the first, which is what
+ * the poster is already for, so here it comes off: everything between
+ * /upload/ and the version is dropped and Cloudinary serves the original.
+ *
+ * Nothing is touched unless it is plainly a transformation, and the last
+ * segment — the file itself — is never dropped, so a URL shaped some other
+ * way comes back exactly as it went in.
+ */
+export function unwatermarkedUrl(url: string): string {
+  const mark = '/upload/';
+  const at = url.indexOf(mark);
+  if (at < 0 || !url.includes('res.cloudinary.com/')) return url;
+
+  const parts = url.slice(at + mark.length).split('/');
+  let i = 0;
+  while (i < parts.length - 1 && CLOUDINARY_TRANSFORM.test(parts[i])) i += 1;
+  if (!i) return url;
+  return url.slice(0, at + mark.length) + parts.slice(i).join('/');
+}
+
+/**
  * Ask Cloudinary for the photo already cropped to the poster's frame at
  * the resolution it will be drawn at — its resampling beats upscaling a
  * thumbnail on the canvas. `ratio` is the frame's height over its width,
@@ -94,9 +127,10 @@ export function posterWebsite(): string {
  * variant fails to load.
  */
 export function posterPhotoUrl(url: string, width: number, ratio: number): string {
-  if (!url.includes('res.cloudinary.com/') || !url.includes('/upload/')) return url;
+  const clean = unwatermarkedUrl(url);
+  if (!clean.includes('res.cloudinary.com/') || !clean.includes('/upload/')) return clean;
   const height = Math.round(width * ratio);
-  return url.replace('/upload/', `/upload/w_${width},h_${height},c_fill,q_auto/`);
+  return clean.replace('/upload/', `/upload/w_${width},h_${height},c_fill,q_auto/`);
 }
 
 /** "toyota-aqua-2015-9x16.png" — the shape is in the name so the two
