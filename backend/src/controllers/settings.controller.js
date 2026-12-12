@@ -25,6 +25,7 @@ const updateSettings = async (req, res, next) => {
       loan,
       about,
       workingHours,
+      postPerks,
       testimonials,
       partners,
       images,
@@ -36,6 +37,15 @@ const updateSettings = async (req, res, next) => {
     if (banner !== undefined) $set.banner = banner;
     if (about !== undefined) $set.about = String(about).slice(0, 2000);
     if (workingHours !== undefined) $set.workingHours = String(workingHours).slice(0, 200);
+    // Cleared on purpose means cleared: an empty array is written, not
+    // ignored, so the showroom can take a line off every post.
+    if (Array.isArray(postPerks)) {
+      $set.postPerks = postPerks
+        .map((p) => String(p || '').trim())
+        .filter(Boolean)
+        .map((p) => p.slice(0, 120))
+        .slice(0, 10);
+    }
     if (Array.isArray(testimonials)) {
       $set.testimonials = testimonials
         .filter((x) => x && (x.name || x.text))
