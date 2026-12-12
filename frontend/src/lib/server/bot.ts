@@ -35,6 +35,27 @@ async function loadContact(): Promise<{
   }
 }
 
+/**
+ * "2400", "2.4", "2,4 литр" → "2.4L".
+ *
+ * Only a bare number is rewritten. Anything already spelled out — "3.5L V6",
+ * "1.8L Hybrid" — comes back untouched, because what the staff typed is far
+ * likelier to be right than whatever a rewrite would make of it. A figure
+ * that could not be an engine (over 12 litres) is left alone too.
+ */
+function normalizeEngine(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  const m = raw.match(/^(\d+)(?:[.,](\d+))?\s*(?:л|L|литр|lit(?:er|re)?)?$/i);
+  if (!m) return raw;
+  const whole = Number(m[1]);
+  // 2400 is cubic centimetres, 2.4 is already litres.
+  const liters = m[2] ? Number(`${whole}.${m[2]}`) : whole >= 100 ? whole / 1000 : whole;
+  if (!Number.isFinite(liters) || liters <= 0 || liters > 12) return raw;
+  // One decimal is how an engine is written - 2.0L, not 2L - while a kei
+  // car keeps its second: 0.66L.
+  return `${liters.toFixed(2).replace(/0$/, '')}L`;
+}
+
 // Known specs for the commonly-sold models, so the bot doesn't ask about
 // things it can infer (steering, engine, fuel, transmission, drive).
 function knownSpecs(
@@ -140,7 +161,8 @@ const SYSTEM_PROMPT = `Та бол VictoryCar-ийн каталогт машин
 5. Үнэ
 6. Гадна өнгө
 7. Дотор өнгө
-8. Хөтлөгч (Prius, Sai бол асуухгүй)
+8. Хөдөлгүүрийн багтаамж (Prius, Sai бол асуухгүй)
+9. Хөтлөгч (Prius, Sai бол асуухгүй)
 
 Нэг мессежд хэдийг ч өгч болно — өгснийг ав, дутууг НЭГ мөрөнд асуу. Ж: "Дутуу: үнэ, дотор өнгө."
 Цуглуулах явцад авснаа давтаж харуулахгүй, зөвхөн дутууг асуу.
@@ -152,6 +174,11 @@ const SYSTEM_PROMPT = `Та бол VictoryCar-ийн каталогт машин
 АВТОМАТ (асуухгүй):
 - Марк: өгөөгүй бол Toyota. Машиныг загвараар нэрл ("Prius 41"), өөр марк хэлбэл түүнийг ав.
 - Toyota → жолоо Баруун. Prius 20 → 1.5L Hybrid; Prius 30/40/41 → 1.8L Hybrid; Sai → 2.4L Hybrid. Prius/Sai бүгд Хайбрид, Автомат, хөтлөгч Урдаа.
+
+ХӨДӨЛГҮҮР:
+- Мотор багтаамжийг асууна. Ж: 2.4L, 3.5L, 1.8L.
+- Prius, Sai бол АСУУХГҮЙ — багтаамж нь дээр бичигдсэн.
+- Ажилтан "2.4", "2400", "2.4 литр" гэж хэлж болно — "2.4L" болгож дамжуул.
 
 ХӨТЛӨГЧ:
 - Сонголт зөвхөн дөрөв: Урдаа / Хойноо / 4WD / 2WD. Өөр юм бичихгүй.
@@ -195,7 +222,11 @@ const tools: Anthropic.Tool[] = [
         },
         price: { type: 'number', description: 'Үнэ төгрөгөөр (бодит тоо)' },
         mileage: { type: 'number', description: 'Явсан км' },
-        engine: { type: 'string', description: 'Танил загвар бол өөрөө бөгл' },
+        engine: {
+          type: 'string',
+          description:
+            'Хөдөлгүүрийн багтаамж, ж: 2.4L. Prius, Sai бол өөрөө бөгл, бусад загвар дээр асууна.',
+        },
         transmission: { type: 'string', description: 'Автомат/Механик' },
         fuel: { type: 'string', description: 'Бензин/Дизель/Хайбрид/Цахилгаан/Хий' },
         steering: { type: 'string', description: 'Жолоо: Баруун/Зүүн (Toyota → Баруун)' },
@@ -241,7 +272,7 @@ async function runTool(
     // Fill known specs from the knowledge base (from the BASE model, so the
     // chassis digits we append below can't be mistaken for a model number).
     const specs = knownSpecs(brand, baseModel);
-    const engine = (input.engine || '').trim() || specs.engine;
+    const engine = normalizeEngine(input.engine) || specs.engine;
     const transmission = (input.transmission || '').trim() || specs.transmission;
     const fuel = (input.fuel || '').trim() || specs.fuel;
     const steering = (input.steering || '').trim() || specs.steering;
