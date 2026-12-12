@@ -201,7 +201,9 @@ export default function PosterModal({
     // and the rate, and a figure that needs its small print read is a
     // figure for the website, not for something scrolling past.
     const priceTile = { label: t.admin.poster.priceLabel, value: price, accent: true };
-    const yearTile = { label: t.admin.poster.yearLabel, value: year };
+    // pill: on the reel the year goes up beside the badge, not into the
+    // row of figures. The 4:5 poster ignores it and keeps the tile.
+    const yearTile = { label: t.admin.poster.yearLabel, value: year, pill: true };
     const mileageTile = { label: t.admin.poster.mileageLabel, value: mileage };
     const downTile = {
       label: t.admin.poster.downLabel,

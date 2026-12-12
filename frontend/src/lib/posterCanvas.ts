@@ -167,6 +167,12 @@ export interface PosterTile {
   accent?: boolean;
   /** Small right-aligned qualifier on the label row, e.g. "48 САР". */
   note?: string;
+  /**
+   * Reel only: set it in the header pill beside the badge instead of in
+   * the row of figures. The year, in practice. The feed poster ignores
+   * this and draws the tile where it always was.
+   */
+  pill?: boolean;
 }
 
 export interface PosterContent {
@@ -790,13 +796,15 @@ function drawFooter(ctx: Ctx, c: PosterContent, L: PosterLayout) {
  * web address and the showroom's address: a reel is answered by tapping
  * the profile, not by reading a line off a frame that is already moving.
  *
+ * The shape of it follows the reels the showroom already posts — a header
+ * row of pills, the name under it, the car in a rounded panel, then the
+ * price and two figures. What this adds is the house gold, which those
+ * reels spend on the price alone.
+ *
  * The player draws its own furniture over the frame. Instagram's header
  * covers roughly the first 250px of a 1920-tall poster; the caption, the
  * audio line and the action rail cover the last 300. So everything lives
- * between those two marks — the name at the top of that band, the figures
- * hung from the bottom of it, and the photo taking whatever is left in
- * the middle. The bands left bare above and below come out close to equal,
- * and that is what holds the thing together rather than any ruled line.
+ * between those two marks, and the panel takes whatever the type leaves.
  */
 const REEL = {
   W: 1080,
@@ -813,54 +821,70 @@ const REEL = {
    * a line touching that estimate looks crowded even on the ones it clears.
    */
   clear: 40,
+  /** Pills row to name. */
+  gapHead: 28,
+  /** Name to panel, and panel to price. */
+  gapPanel: 36,
+  /** Price to the figures. */
+  gapFoot: 26,
   /**
-   * How much of the photo each end gives to the dissolve, as a share of
-   * its height. The bottom gets more: the price sits under it and wants
-   * ground that is properly black, while the top only meets the name.
+   * How much of each end of the photo dissolves into the panel behind it,
+   * as a share of its height. The panel's corners say where the picture
+   * stops, so the edge no longer has to; this is only to keep the two
+   * from meeting on a ruled line.
    */
-  fadeTop: 0.24,
-  fadeBottom: 0.26,
+  fade: 0.14,
   /**
-   * The photo takes the room the type leaves, up to here. The cap stops a
+   * The panel takes the room the type leaves, up to here. The cap stops a
    * short name and a bare offer poster from turning it into a billboard
    * with a caption; in practice the type asks for more than this leaves.
    */
-  maxPhotoH: 1000,
-  /** Below this there is no photo worth showing, so none is drawn. */
-  minPhotoH: 160,
+  maxPhotoH: 1010,
+  /** Below this there is no photo worth showing, so no panel is drawn. */
+  minPhotoH: 200,
+  /** The panel's corner, and half of it on the smaller pills and tiles. */
+  radius: 40,
+  /** Height of the header pills, and of the figure tiles. */
+  pillH: 62,
+  tileH: 152,
 };
 
 /** Title leading, as a share of the type size. */
 const REEL_LEAD = 1.04;
 
 /**
- * The reel's one hairline. TILE_LINE is the border of a tile that has a
- * lighter fill behind it; ruled straight onto the black it cannot be seen
- * at all, and this line is the only thing holding the price apart from
- * the figures under it.
+ * The reel's ground: the slate the showroom's own reels are cut on, not
+ * the feed poster's near-black.
+ *
+ * On a 4:5 post the black is a thin surround and it is right. On a 9:16
+ * it is most of what is on screen, and at that size a near-black stops
+ * being a colour — the poster reads as a gap between two posts rather
+ * than as a card. A slate holds the gold better than black does, too:
+ * on black the gold is the only thing with any light in it and it glares;
+ * on this it is the warm thing in a cool frame, which is the whole point
+ * of having a house colour.
+ *
+ * RGB is kept beside each because the photo dissolves into the panel and
+ * a canvas gradient needs the channels. The pairs must not drift apart.
  */
-const REEL_RULE = 'rgba(247, 243, 234, 0.2)';
+const REEL_BG = '#151c2b';
+
+/** The photo's frame, and the fill of a figure tile. */
+const REEL_PANEL = '#1f2738';
+const REEL_PANEL_RGB = '31, 39, 56';
+
+/** Labels on the slate. Cooler than MUTED, which is mixed for the black. */
+const REEL_MUTED = '#8b94a8';
 
 /**
- * The reel's ground, at the showroom's asking lighter than the feed
- * poster's near-black.
- *
- * On a 4:5 post the black is a thin surround; on a 9:16 the strips above
- * and below the photo are most of what is on screen, and at that size
- * #0d0c0a stops being a colour and becomes a hole in the feed — the
- * poster reads as a gap between two posts rather than as a card. Lifting
- * it to a warm charcoal costs nothing in contrast (white still sits at
- * 14:1 on it, the gold at 7:1) and gives the thing a surface.
- *
- * RGB is kept alongside because the photo dissolves into this colour and
- * a canvas gradient needs it channel by channel. The two must not drift
- * apart or the fade will end on a shade the background is not.
+ * The slate tile's edge. The tile is only a shade off the ground, which
+ * is enough when the gold one is beside it and not enough when it stands
+ * alone, as it does on an offer poster.
  */
-const REEL_BG = '#2d2821';
-const REEL_BG_RGB = '45, 40, 33';
+const REEL_EDGE = 'rgba(247, 243, 234, 0.09)';
 
-/** The no-photo placeholder, a shade up from the ground it sits on. */
-const REEL_EMPTY = '#39332a';
+/** Wording on the gold tile, and the dimmer grade for its label. */
+const ON_GOLD_SOFT = 'rgba(26, 20, 7, 0.68)';
 
 /**
  * The largest size in [min, max] at which `text` wraps into at most
@@ -908,6 +932,36 @@ function wrapLines(
   return { lines: [ellipsize(ctx, text, maxWidth, 1)], size: min };
 }
 
+/** A header pill: filled, outlined, or both. Returns its width. */
+function drawReelPill(
+  ctx: Ctx,
+  text: string,
+  x: number,
+  y: number,
+  stack: string,
+  fill: string | null,
+  stroke: string | null,
+  ink: string
+): number {
+  const h = REEL.pillH;
+  const track = 5;
+  ctx.font = font(600, 27, stack);
+  const w = measureTracked(ctx, text, track) + 54;
+  roundRectPath(ctx, x, y, w, h, h / 2);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.fillStyle = ink;
+  fillTracked(ctx, text, x + 27, y + h / 2 + 9, track);
+  return w;
+}
+
 /** Draws the whole 9:16 poster, background included. */
 function drawReel(ctx: Ctx, c: PosterContent) {
   const { W, H, M, safeTop, safeBottom } = REEL;
@@ -917,24 +971,27 @@ function drawReel(ctx: Ctx, c: PosterContent) {
   ctx.fillRect(0, 0, W, H);
 
   // ------------------------------------------------------------- the head
-  // What the car is, at the top, where a reader starts.
+  // Two pills and a name, in the order a reader wants them: what kind of
+  // offer this is, how old the car is, then which car.
   let head = safeTop + REEL.clear;
 
   const badge = c.badge.trim().toUpperCase();
-  if (badge) {
-    // Outlined, not filled: there is one gold block on this poster and
-    // the price has first claim on it.
-    const h = 62;
-    const track = 6;
-    ctx.font = font(600, 27, c.fontStack);
-    const w = measureTracked(ctx, badge, track) + 56;
-    roundRectPath(ctx, M, head, w, h, h / 2);
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = GOLD;
-    fillTracked(ctx, badge, M + 28, head + h / 2 + 9, track);
-    head += h + 30;
+  // The year is lifted out of the figures and set beside the badge. It is
+  // the one number a buyer checks before the price, and up here it is read
+  // in the same glance as the name instead of three inches below it.
+  const pill = c.tiles.find((tile) => tile.pill && tile.value);
+  const year = pill?.value.trim().toUpperCase() ?? '';
+
+  if (badge || year) {
+    // The badge is outlined: the gold on this poster is spent on the price
+    // and on the one tile under it, and a third block would flatten both.
+    if (badge) drawReelPill(ctx, badge, M, head, c.fontStack, null, GOLD, GOLD);
+    if (year) {
+      ctx.font = font(600, 27, c.fontStack);
+      const w = measureTracked(ctx, year, 5) + 54;
+      drawReelPill(ctx, year, W - M - w, head, c.fontStack, WHITE, null, REEL_BG);
+    }
+    head += REEL.pillH + REEL.gapHead;
   }
 
   const title = c.title.trim().toUpperCase();
@@ -950,110 +1007,129 @@ function drawReel(ctx: Ctx, c: PosterContent) {
   }
 
   // ------------------------------------------------------ the foot, measured
-  // Measured before the photo is drawn, because the photo gets what is
+  // Measured before the panel is drawn, because the panel gets what is
   // left over. A two-line name then costs an inch of car, which the photo
   // can spare, instead of pushing the price down under the caption.
   const banner = c.banner.trim().toUpperCase();
   const price = c.tiles.find((tile) => tile.accent);
-  const figures = c.tiles.filter((tile) => !tile.accent).slice(0, 3);
+  const figures = c.tiles
+    .filter((tile) => !tile.accent && !tile.pill && tile.value)
+    .slice(0, 3);
 
+  const priceLabel = price ? price.label.toUpperCase() : '';
+  ctx.font = font(600, 28, c.fontStack);
+  const priceLabelW = priceLabel ? measureTracked(ctx, priceLabel, 5) + 26 : 0;
   const priceSize = price?.value
-    ? fitSize(ctx, price.value, 700, c.fontStack, CW, 124, 64)
+    ? fitSize(ctx, price.value, 700, c.fontStack, CW - priceLabelW, 126, 64)
     : 0;
 
-  const bannerH = banner ? 62 : 0;
-  const priceH = priceSize ? 34 + priceSize + 16 : 0;
-  const figuresH = figures.length ? 150 : 0;
+  const bannerH = banner ? 58 : 0;
+  const priceH = priceSize ? priceSize + 26 : 0;
+  const figuresH = figures.length ? REEL.gapFoot + REEL.tileH : 0;
   let y = safeBottom - REEL.clear - (bannerH + priceH + figuresH);
 
-  // -------------------------------------------------------------- the photo
-  // The photo takes the whole middle and dissolves into the page at both
-  // ends instead of stopping at a line. Two hard edges across a reel read
-  // as a picture pasted onto a card; a dissolve reads as one surface. It
-  // is also what lets the band run right up to the type — the first and
-  // last inches are already black, so nothing has to be held apart by air.
-  const photoY = head;
-  const photoH = Math.min(REEL.maxPhotoH, y - photoY);
+  // -------------------------------------------------------------- the panel
+  // The car sits in a rounded panel a shade off the ground, the way the
+  // showroom's own reels frame it, and dissolves into that panel at the
+  // top and bottom rather than stopping on a line.
+  const panelY = head + REEL.gapPanel;
+  const panelH = Math.min(REEL.maxPhotoH, y - REEL.gapPanel - panelY);
 
-  if (photoH >= REEL.minPhotoH) {
+  if (panelH >= REEL.minPhotoH) {
+    roundRectPath(ctx, M, panelY, CW, panelH, REEL.radius);
+    ctx.fillStyle = REEL_PANEL;
+    ctx.fill();
+
     if (c.photo) {
       // drawCover paints the whole image at cover scale and lets it hang
-      // outside the box, so the box has to be a clip as well as a frame.
+      // outside the box, so the panel has to be a clip as well as a frame.
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, photoY, W, photoH);
+      roundRectPath(ctx, M, panelY, CW, panelH, REEL.radius);
       ctx.clip();
-      drawCover(ctx, c.photo, 0, photoY, W, photoH);
+      drawCover(ctx, c.photo, M, panelY, CW, panelH);
+
+      const fade = Math.round(panelH * REEL.fade);
+      const intoTop = ctx.createLinearGradient(0, panelY, 0, panelY + fade);
+      intoTop.addColorStop(0, REEL_PANEL);
+      intoTop.addColorStop(1, `rgba(${REEL_PANEL_RGB}, 0)`);
+      ctx.fillStyle = intoTop;
+      ctx.fillRect(M, panelY, CW, fade);
+
+      const intoFoot = ctx.createLinearGradient(
+        0,
+        panelY + panelH - fade,
+        0,
+        panelY + panelH
+      );
+      intoFoot.addColorStop(0, `rgba(${REEL_PANEL_RGB}, 0)`);
+      intoFoot.addColorStop(1, REEL_PANEL);
+      ctx.fillStyle = intoFoot;
+      ctx.fillRect(M, panelY + panelH - fade, CW, fade);
       ctx.restore();
     } else {
-      ctx.fillStyle = REEL_EMPTY;
-      ctx.fillRect(0, photoY, W, photoH);
-      ctx.fillStyle = MUTED;
+      ctx.fillStyle = REEL_MUTED;
       ctx.font = font(500, 38, c.fontStack);
       ctx.textAlign = 'center';
-      ctx.fillText(t.common.noImage, W / 2, photoY + photoH / 2);
+      ctx.fillText(t.common.noImage, W / 2, panelY + panelH / 2);
       ctx.textAlign = 'left';
     }
-
-    const top = Math.round(photoH * REEL.fadeTop);
-    const bottom = Math.round(photoH * REEL.fadeBottom);
-
-    const intoTop = ctx.createLinearGradient(0, photoY, 0, photoY + top);
-    intoTop.addColorStop(0, REEL_BG);
-    intoTop.addColorStop(0.45, `rgba(${REEL_BG_RGB}, 0.55)`);
-    intoTop.addColorStop(1, `rgba(${REEL_BG_RGB}, 0)`);
-    ctx.fillStyle = intoTop;
-    ctx.fillRect(0, photoY, W, top);
-
-    const intoFoot = ctx.createLinearGradient(
-      0,
-      photoY + photoH - bottom,
-      0,
-      photoY + photoH
-    );
-    intoFoot.addColorStop(0, `rgba(${REEL_BG_RGB}, 0)`);
-    intoFoot.addColorStop(0.55, `rgba(${REEL_BG_RGB}, 0.55)`);
-    intoFoot.addColorStop(1, REEL_BG);
-    ctx.fillStyle = intoFoot;
-    ctx.fillRect(0, photoY + photoH - bottom, W, bottom);
   }
 
   // --------------------------------------------------------------- the foot
   if (banner) {
     ctx.font = font(600, 27, c.fontStack);
     ctx.fillStyle = WHITE;
-    fillTracked(ctx, ellipsize(ctx, banner, CW, 5), M, y + 30, 5);
+    fillTracked(ctx, ellipsize(ctx, banner, CW, 5), M, y + 28, 5);
     y += bannerH;
   }
 
+  // The label sits on the number's own baseline rather than over it: the
+  // price is the one line here that should read as a price and not as
+  // another labelled figure, and two inches of it on one line does that.
   if (price?.value) {
-    ctx.font = font(600, 24, c.fontStack);
-    ctx.fillStyle = MUTED;
-    fillTracked(ctx, price.label.toUpperCase(), M, y + 24, 4);
+    const base = y + Math.round(priceSize * 0.8);
+    ctx.font = font(600, 28, c.fontStack);
+    ctx.fillStyle = REEL_MUTED;
+    fillTracked(ctx, priceLabel, M, base, 5);
+    // fillAmount draws at whatever font is current; the label just moved it.
     ctx.font = font(700, priceSize, c.fontStack);
     ctx.fillStyle = GOLD;
-    fillAmount(ctx, price.value, M, y + 34 + Math.round(priceSize * 0.82), priceSize);
+    fillAmount(ctx, price.value, M + priceLabelW, base, priceSize);
     y += priceH;
   }
 
-  // Labels over values, separated by white space and one rule. Boxes
-  // round them would say they are separate things; they are one sentence
-  // about the same car.
+  // Two tiles, the first of them gold. Something on this poster has to be
+  // the house colour in a block rather than in a line of type, and the
+  // down payment is the figure that decides whether anyone calls. With
+  // only one figure left there is nothing to lead, so it stays slate.
   if (figures.length) {
-    ctx.fillStyle = REEL_RULE;
-    ctx.fillRect(M, y + 16, CW, 2);
-    const colW = CW / figures.length;
+    y += REEL.gapFoot;
+    const cols = Math.max(figures.length, 2);
+    const gap = 20;
+    const colW = (CW - gap * (cols - 1)) / cols;
+    const lead = figures.length > 1;
+
     figures.forEach((tile, i) => {
-      const x = M + i * colW;
-      const room = colW - 24;
+      const x = M + i * (colW + gap);
+      const gold = lead && i === 0;
+      roundRectPath(ctx, x, y, colW, REEL.tileH, REEL.radius / 2);
+      ctx.fillStyle = gold ? GOLD : REEL_PANEL;
+      ctx.fill();
+      if (!gold) {
+        ctx.strokeStyle = REEL_EDGE;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      const room = colW - 60;
       ctx.font = font(600, 24, c.fontStack);
-      ctx.fillStyle = MUTED;
-      fillTracked(ctx, ellipsize(ctx, tile.label.toUpperCase(), room, 4), x, y + 58, 4);
-      const size = fitSize(ctx, tile.value, 700, c.fontStack, room, 54, 28);
-      ctx.fillStyle = WHITE;
-      fillAmount(ctx, tile.value, x, y + 114, size);
+      ctx.fillStyle = gold ? ON_GOLD_SOFT : REEL_MUTED;
+      fillTracked(ctx, ellipsize(ctx, tile.label.toUpperCase(), room, 4), x + 30, y + 56, 4);
+
+      const size = fitSize(ctx, tile.value, 700, c.fontStack, room, 52, 28);
+      ctx.fillStyle = gold ? ON_GOLD : WHITE;
+      fillAmount(ctx, tile.value, x + 30, y + 114, size);
     });
-    y += figuresH;
   }
 }
 
