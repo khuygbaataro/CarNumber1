@@ -99,6 +99,49 @@ function knownSpecs(
   return out;
 }
 
+/**
+ * Загварын нэрийг кирилл рүү хөрвүүлэх жижиг толь — Facebook дээр хүмүүс
+ * "Приус" гэж хайдаг тул гарчгийн хаалт болон хайлтын хаягт хэрэг болно.
+ * ЗӨВХӨН итгэлтэй мэдэх үгсийг оруулсан: аль нэг үг тольд байхгүй бол кирилл
+ * хувилбарыг огт гаргахгүй — буруу бичсэн нэрнээс хоосон нь дээр.
+ */
+const MODEL_CYRILLIC: Record<string, string> = {
+  prius: 'Приус',
+  aqua: 'Аква',
+  sai: 'Сай',
+  camry: 'Камри',
+  crown: 'Краун',
+  alphard: 'Альфард',
+  vellfire: 'Веллфайр',
+  harrier: 'Харриер',
+  noah: 'Ноах',
+  voxy: 'Вокси',
+  estima: 'Эстима',
+  chr: 'ЧР',
+  'c-hr': 'ЧР',
+};
+
+/**
+ * "Prius 41" → "Приус 41". Грэйдийн тоо (41, 30) хэвээрээ. Үсэгтэй үг бүр
+ * тольд байж л хөрвүүлнэ; нэг ч үг олдохгүй бол '' буцааж, дуудагч кирилл
+ * хэсгийг алгасна.
+ */
+function cyrillicModel(modelClean: string): string {
+  const parts = modelClean.split(/\s+/).filter(Boolean);
+  if (!parts.length) return '';
+  const out: string[] = [];
+  for (const p of parts) {
+    if (/^\d/.test(p)) {
+      out.push(p); // грэйд: 41, 30, 450h...
+      continue;
+    }
+    const cyr = MODEL_CYRILLIC[p.toLowerCase()];
+    if (!cyr) return '';
+    out.push(cyr);
+  }
+  return out.join(' ');
+}
+
 // Facebook page-feed marketing post, matching the page's established format.
 // opts.sold prefixes the ✅ЗАРАГДСАН✅ banner for sold announcements.
 async function buildPostTemplate(
@@ -111,8 +154,8 @@ async function buildPostTemplate(
   const priceMln = (Number(v.price) || 0) / 1_000_000;
   const price =
     priceMln >= 1
-      ? `${priceMln.toLocaleString('en-US', { maximumFractionDigits: 1 })} сая₮`
-      : `${(Number(v.price) || 0).toLocaleString('en-US')}₮`;
+      ? `${priceMln.toLocaleString('en-US', { maximumFractionDigits: 1 })} сая ₮`
+      : `${(Number(v.price) || 0).toLocaleString('en-US')} ₮`;
   const importYear = new Date().getFullYear();
   // Cars entered before the drivetrain field existed have nothing stored. A
   // Prius or a Sai we know regardless; anything else loses the line rather
@@ -123,49 +166,70 @@ async function buildPostTemplate(
 
   const ext = String(v.exteriorColor || '').trim();
   const int = String(v.interiorColor || '').trim();
-  const colors = ext && int ? `${ext}, дотор ${int}` : ext || (int ? `дотор ${int}` : '');
+  const colors = ext && int ? `${ext}, салон ${int}` : ext || (int ? `салон ${int}` : '');
 
-  // The brand earns a tag of its own: someone searching Facebook for
-  // "Lexus" should turn this up. A two-word brand loses its space.
+  // Загвар нэр (арлын дугааргүй) ба түүний суурь (грэйдийн тоогүй) хэлбэр.
+  const modelClean = String(v.model || '').replace(/\s*#\d+\s*$/, '').trim();
+  const baseModel = modelClean.replace(/\s+\d+\w*$/, '').trim() || modelClean;
+  const cyr = cyrillicModel(modelClean); // "Приус 41" эсвэл ''
+
+  // A two-word brand loses its space so the tag stays one word.
   const brandTag = String(v.brand || '').trim().replace(/\s+/g, '');
-  const tags = ['#VictoryCar', '#victorycarmn', brandTag ? `#${brandTag}` : '']
-    .concat(['#автомашин', '#автомашинзээл', '#Улаанбаатар'])
-    .filter(Boolean);
+
+  // Машин бүрийн хаягууд (ж: Prius 41 → #Prius41 #Приус41 #ToyotaPrius).
+  // Хүмүүс маркийг ганцаар нь биш, загвараар нь хайдаг тул загварын таг гол.
+  const carTags = [
+    modelClean ? `#${modelClean.replace(/\s+/g, '')}` : '',
+    cyr ? `#${cyr.replace(/\s+/g, '')}` : '',
+    brandTag ? `#${brandTag}${baseModel.replace(/\s+/g, '')}` : '',
+  ];
+  const fixedTags = [
+    '#МашинЗарна',
+    '#МашинЛизинг',
+    '#МашинЗээл',
+    '#Автомашин',
+    '#АвтомашинЗээл',
+    '#Улаанбаатар',
+    '#VictoryCar',
+  ];
+  const tags = [...new Set([...carTags, ...fixedTags].filter(Boolean))];
+
+  // Утас олон улсын хэлбэрээр; тохиргоонд аль хэдийн "+" байвал хэвээр.
+  const phone = showroom.phone.trim();
+  const phoneDisp = phone ? (phone.startsWith('+') ? phone : `+976 ${phone}`) : '';
+
+  const titleText = `${title}${opts.sold ? '' : ' зарна'}${cyr ? ` (${cyr})` : ''}`;
 
   /**
    * Facebook cuts a post off after about three lines and hides the rest
-   * behind "See more", so those three lines are the whole advertisement to
-   * everyone who does not tap. They used to be the chassis number, the
-   * model and the month it was built — the price sat nineteen lines down,
-   * under four slogans and a list of what the website contains.
+   * behind "See more", so those first lines are the whole advertisement to
+   * everyone who does not tap. The car, the price and how it can be paid
+   * for sit above that fold; the specs follow in one block, and the
+   * showroom's details come last, where someone who has decided to call
+   * will look for them.
    *
-   * Now: the car, what it costs, how it can be paid for. Everything a
-   * buyer scans for is above the fold, the specs follow in one block, and
-   * the showroom's details come last, where someone who has already
-   * decided to call will look for them.
-   *
-   * The car's own description is not here, by the showroom's decision.
-   * It is written for the website, where there is room for it; on the
-   * page it repeated the lines above and carried whatever boilerplate
-   * had been typed into the field that day.
+   * The car's own description is not here, by the showroom's decision — it
+   * is written for the website, where there is room for it.
    */
   const lines = [
     ...(opts.sold ? ['✅ЗАРАГДСАН✅', ''] : []),
-    `🚗 ${title} · ${v.year} он`,
+    `🚗 ${titleText}`,
     `💰 ${price}`,
-    `🏦 Зээл: урьдчилгаа 20–30%, банк бус шуурхай шийдвэр`,
+    `🏦 Лизинг, зээл: урьдчилгаа 15–20%, банк бус шуурхай шийдвэр`,
+    phoneDisp ? `📲 ${phoneDisp}` : null,
     '',
     `📌 Үйлдвэрлэсэн: ${yearStr}`,
+    `📌 Орж ирсэн: ${importYear} онд`,
     `📌 Гүйлт: ${km} км`,
     v.engine ? `📌 Хөдөлгүүр: ${v.engine}` : null,
     drive ? `📌 Хөтлөгч: ${drive}` : null,
     colors ? `📌 Өнгө: ${colors}` : null,
-    `📌 Орж ирсэн: ${importYear} он гаальтай`,
-    last4 ? `📌 Арлын дугаар: #${last4}` : null,
+    last4 ? `📌 Арлын дугаар: ${last4}` : null,
     ...(showroom.perks.length ? ['', ...showroom.perks.map((p) => `✅ ${p}`)] : []),
     '',
-    `🌐 Бүрэн мэдээлэл, бусад машин: victorycar.mn`,
-    showroom.phone ? `📲 ${showroom.phone}` : null,
+    `🌐 Дэлгэрэнгүй мэдээлэл, зээлийн тооцоолуур, зарагдаж байгаа бусад машиныг манай сайтаас үзээрэй:`,
+    `👉 VICTORYCAR.MN`,
+    '',
     showroom.address ? `📍 ${showroom.address}` : null,
     showroom.hours ? `⏰ ${showroom.hours}` : null,
     '',

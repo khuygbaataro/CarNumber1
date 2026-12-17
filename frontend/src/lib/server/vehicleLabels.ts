@@ -20,7 +20,7 @@ export interface VehicleLabels {
   last4: string;
   /** Brand + model with the chassis number taken off the end. */
   title: string;
-  /** Mileage with dot thousands, the way the ads have always shown it. */
+  /** Mileage with comma thousands (110,000), to match the price format. */
   km: string;
   /** "2016 он", or "2016 оны 11 сар" when the month is known. */
   yearStr: string;
@@ -32,7 +32,7 @@ export function vehicleLabels(v: VehicleLike): VehicleLabels {
   const model = String(v.model || '');
   const last4 = (model.match(/#(\d{3,4})/) || [])[1] || '';
   const title = `${String(v.brand || '')} ${model.replace(/\s*#\d+\s*$/, '')}`.trim();
-  const km = Math.round(Number(v.mileage) || 0).toLocaleString('de-DE'); // 110.000
+  const km = Math.round(Number(v.mileage) || 0).toLocaleString('en-US'); // 110,000
 
   // Үйлдвэрлэсэн он (+ сар). v.month (1-12) байвал ашиглана; хуучин 2015.11
   // хэлбэрийн бутархай оноос сарыг задлана.
@@ -45,7 +45,7 @@ export function vehicleLabels(v: VehicleLike): VehicleLabels {
     last4,
     title,
     km,
-    yearStr: mo >= 1 && mo <= 12 ? `${yr} оны ${String(mo).padStart(2, '0')} сар` : `${yr} он`,
+    yearStr: mo >= 1 && mo <= 12 ? `${yr} оны ${mo} сар` : `${yr} он`,
     yearShort: `${yr} он`,
   };
 }
