@@ -431,8 +431,8 @@ async function runTool(
       process.env.MESSENGER_AUTOPOST !== 'false' && process.env.MESSENGER_AUTOPOST !== '0';
     let fbNote = '';
     if (autopost) {
-      // The page gets the untouched photos; the website keeps the
-      // watermarked ones. See fbAlbum.ts for why the two differ.
+      // The page gets the same watermarked photos the website shows. See
+      // fbAlbum.ts.
       const r = await postToFeed(await buildPostTemplate(doc), albumPhotos(doc));
       fbNote = r.ok
         ? ' Facebook-т нийтэллээ.'
