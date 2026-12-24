@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { t } from '@/lib/labels';
+import CreditChat from './CreditChat';
 
 /**
  * The way into the online credit check, from under the price on a car page.
@@ -16,6 +17,12 @@ import { t } from '@/lib/labels';
  * судалгаанаас хамаарна" is the whole truth about a tick box that cannot
  * promise anything, and saying it here is cheaper than saying it on the
  * phone to somebody who arrived expecting nothing down.
+ *
+ * Two ways in from here, deliberately. The assistant opens in place, under
+ * the car, because that is where somebody is actually standing when the
+ * question occurs to them and walking them off to a four-step form loses
+ * most of them. The form stays for anybody who would rather fill in boxes
+ * than talk, and both end on the same desk.
  */
 export default function CreditCheckButton({ vehicleId }: { vehicleId: string }) {
   const [zeroDown, setZeroDown] = useState(false);
@@ -42,9 +49,13 @@ export default function CreditCheckButton({ vehicleId }: { vehicleId: string }) 
         </span>
       </label>
 
-      <button type="button" onClick={go} className="btn-primary mt-4 w-full text-base">
-        {t.credit.cta}
-      </button>
+      <div className="mt-4 space-y-2.5">
+        <CreditChat vehicleId={vehicleId} wantsZeroDown={zeroDown} />
+
+        <button type="button" onClick={go} className="btn-ghost w-full text-sm">
+          {t.credit.cta}
+        </button>
+      </div>
 
       <p className="mt-2.5 text-center text-xs leading-relaxed text-gray-500">
         {t.credit.ctaNote}

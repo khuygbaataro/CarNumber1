@@ -180,8 +180,11 @@ export async function getVehiclesSafe(
 
 // --- Credit pre-qualification (public side) ---
 
+/** 'cib' is the credit bureau reference — the first thing the office reads. */
+export type CreditDocumentKind = 'cib' | 'statement' | 'score';
+
 export interface CreditDocumentRef {
-  kind: 'statement' | 'score';
+  kind: CreditDocumentKind;
   publicId: string;
   bank?: string;
   originalName?: string;
@@ -200,6 +203,13 @@ export interface CreditApplicationPayload {
   termMonths: number;
   creditScore: number | null;
   documents: CreditDocumentRef[];
+  /** The chat fills these; the written form leaves them out. */
+  source?: 'form' | 'chat';
+  downAmount?: number;
+  sector?: string;
+  activity?: string;
+  declaredArrears?: string;
+  transcript?: { role: string; content: string }[];
 }
 
 /**
@@ -209,7 +219,7 @@ export interface CreditApplicationPayload {
  * nothing here the browser could point somewhere else.
  */
 export async function getUploadSignature(
-  kind: 'statement' | 'score'
+  kind: CreditDocumentKind
 ): Promise<UploadSignature> {
   const res = await fetch(`${API_URL}/credit/upload-signature`, {
     method: 'POST',

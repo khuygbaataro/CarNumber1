@@ -63,7 +63,13 @@ const ANALYSIS = ['pending', 'running', 'done', 'failed', 'manual'];
  */
 const documentSchema = new mongoose.Schema(
   {
-    kind: { type: String, enum: ['statement', 'score'], required: true },
+    /**
+     * 'cib' is the credit information bureau reference — the first thing
+     * the office reads and the one the whole order of checks turns on. It
+     * arrived later than the other two because the written form predates
+     * the showroom spelling out their real sequence.
+     */
+    kind: { type: String, enum: ['cib', 'statement', 'score'], required: true },
     /** Which bank the statement is from, when the applicant said. */
     bank: { type: String, default: '' },
     publicId: { type: String, required: true },
@@ -122,6 +128,18 @@ const creditApplicationSchema = new mongoose.Schema(
       price: { type: Number, default: 0 },
     },
     /** They ticked "урьдчилгаагүй авах" on the car page. A wish, not a term. */
+    /**
+     * 'form' — the four-step written form. 'chat' — the assistant on the
+     * car page. Kept because the two collect the same facts by different
+     * roads, and an economist reading a terse file should know which.
+     */
+    source: { type: String, enum: ['form', 'chat'], default: 'form' },
+    /** The transcript, when a chat produced this. Copied off the chat
+     * session so the context survives that session expiring. */
+    transcript: {
+      type: [{ role: String, content: String, _id: false }],
+      default: [],
+    },
     wantsZeroDown: { type: Boolean, default: false },
 
     // --- what they told us (step 2) ---
@@ -134,6 +152,18 @@ const creditApplicationSchema = new mongoose.Schema(
       monthlyDebt: { type: Number, default: 0, min: 0 },
       /** The term they asked for. What the maths uses is settled in the policy. */
       termMonths: { type: Number, default: 0, min: 0 },
+      /**
+       * What they can put down, as they said it. The arithmetic ignores
+       * this — it works out what is needed — but an economist ringing
+       * somebody wants to know what the person thought they could manage.
+       */
+      downAmount: { type: Number, default: 0 },
+      /** Чиглэл, from the showroom's own list. A code, not free text. */
+      sector: { type: String, default: '', trim: true },
+      /** What they actually do and where the money comes from, their words. */
+      activity: { type: String, default: '' },
+      /** Overdue debts they volunteered. Their account, not the bureau's. */
+      arrears: { type: String, default: '' },
       /** Their own reading of their credit score. Checked against the file. */
       creditScore: { type: Number, default: null },
     },

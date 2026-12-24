@@ -52,6 +52,54 @@ const botSessionSchema = new Schema(
   { timestamps: true, versionKey: false }
 );
 
+// --- Credit chat (this collection is owned by the public credit assistant) ---
+// The transcript of one buyer's conversation about studying a loan.
+//
+// It expires. A chat that never became an application is a stranger's
+// income and phone number sitting in a database for no reason, and the
+// showroom's own rule about documents ("тохируулсан хугацааны дараа
+// автоматаар устга") is the same rule. A chat that DID become an
+// application has its transcript copied onto that record first, so the
+// economist keeps the context and the loose copy still goes away.
+const creditChatSchema = new Schema(
+  {
+    // Minted by the browser, held in sessionStorage. Not a user id: it
+    // identifies a conversation, and it is gone when the tab is.
+    sessionId: { type: String, required: true, unique: true, index: true },
+    vehicleId: { type: String, default: '' },
+    vehicleName: { type: String, default: '' },
+    wantsZeroDown: { type: Boolean, default: false },
+    messages: {
+      type: [{ role: String, content: String, at: Date, _id: false }],
+      default: [],
+    },
+    // What the assistant has written down so far. Loose on purpose: the
+    // shape is creditSlots' Answers, and that file is the one to read.
+    answers: { type: Schema.Types.Mixed, default: {} },
+    documents: {
+      type: [
+        {
+          kind: { type: String, enum: ['cib', 'score', 'statement'] },
+          publicId: String,
+          originalName: String,
+          bytes: Number,
+          format: String,
+          _id: false,
+        },
+      ],
+      default: [],
+    },
+    submitted: { type: Boolean, default: false },
+    reference: { type: String, default: '' },
+    // Rules the model's own wording broke, by name only. No message text:
+    // a log of what the bot nearly said about somebody's loan is still a
+    // log about somebody's loan.
+    blocked: { type: [String], default: [] },
+    expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
+  },
+  { timestamps: true, versionKey: false }
+);
+
 // Guard against model recompilation on hot reload / warm lambdas.
 export const Vehicle: Model<any> =
   mongoose.models.Vehicle || mongoose.model('Vehicle', vehicleSchema);
@@ -59,3 +107,5 @@ export const Settings: Model<any> =
   mongoose.models.Settings || mongoose.model('Settings', settingsSchema);
 export const BotSession: Model<any> =
   mongoose.models.BotSession || mongoose.model('BotSession', botSessionSchema);
+export const CreditChat: Model<any> =
+  mongoose.models.CreditChat || mongoose.model('CreditChat', creditChatSchema);

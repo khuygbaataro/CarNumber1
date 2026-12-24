@@ -5,6 +5,7 @@ const Vehicle = require('../models/Vehicle');
 const Settings = require('../models/Settings');
 const ApiError = require('../utils/ApiError');
 const { isPolicyComplete } = require('../utils/downPayment');
+const { isSector } = require('../utils/sectors');
 const { assess } = require('../utils/underwriting');
 const {
   confirmDocument,
@@ -86,6 +87,12 @@ const createApplication = async (req, res, next) => {
         body.creditScore === '' || body.creditScore == null
           ? null
           : Math.min(toAmount(body.creditScore), 1000),
+      downAmount: toAmount(body.downAmount),
+      // A code off the showroom's own list or nothing. Free text here
+      // would leave the economist reading eighteen spellings of "худалдаа".
+      sector: isSector(String(body.sector || '')) ? String(body.sector) : '',
+      activity: String(body.activity || '').trim().slice(0, 600),
+      arrears: String(body.declaredArrears || '').trim().slice(0, 400),
     };
     if (declared.monthlyIncome <= 0) throw new ApiError(400, 'Сарын орлогоо бичнэ үү');
 
@@ -113,6 +120,18 @@ const createApplication = async (req, res, next) => {
     // without a figure attached, which is how it arrived before any of this
     // was built. Refusing the customer because the showroom has not filled
     // in a settings page would be the wrong end of the stick entirely.
+    // Which road it came in by, and the conversation if there was one.
+    // Capped: a transcript is context for a person, not an archive, and
+    // the browser is the one sending it.
+    const source = body.source === 'chat' ? 'chat' : 'form';
+    const transcript =
+      source === 'chat' && Array.isArray(body.transcript)
+        ? body.transcript.slice(-80).map((m) => ({
+            role: m?.role === 'assistant' ? 'assistant' : 'user',
+            content: String(m?.content || '').slice(0, 2000),
+          }))
+        : [];
+
     const configured = isPolicyComplete(policy);
 
     const hasStatement = documents.some((d) => d.kind === 'statement');
@@ -143,6 +162,8 @@ const createApplication = async (req, res, next) => {
         price: vehicle.price,
       },
       wantsZeroDown: Boolean(body.wantsZeroDown),
+      source,
+      transcript,
       declared,
       documents,
       analysisState,
@@ -152,7 +173,9 @@ const createApplication = async (req, res, next) => {
         {
           by: 'system',
           action: 'created',
-          detail: `${reference} · ${documents.length} баримт`,
+          detail:
+            `${reference} · ${documents.length} баримт · ` +
+            `${source === 'chat' ? 'чатаар' : 'маягтаар'}`,
         },
       ],
       internalNote: reference,

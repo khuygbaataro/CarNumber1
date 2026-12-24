@@ -37,7 +37,7 @@ const MAX_BYTES = 15 * 1024 * 1024;
 /** What a statement or a score report may be. */
 const ALLOWED_FORMATS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic']);
 
-const KINDS = new Set(['statement', 'score']);
+const KINDS = new Set(['cib', 'statement', 'score']);
 
 /**
  * A public_id nobody can guess and nobody else can collide with.
