@@ -61,6 +61,11 @@ const settingsSchema = new mongoose.Schema(
       /** Nobody is quoted above this. Past it, the economist takes over. */
       maxDownPercent: { type: Number, default: null },
       /**
+       * The floor on зээлжих зэрэглэлийн оноо. Below it the request stops
+       * before a statement is ever read — a hard gate, not a band.
+       */
+      minScore: { type: Number, default: null },
+      /**
        * Credit score bands, each with the least it may be bought with.
        * Read top down by minScore; a score below every band gets no
        * automatic answer at all.

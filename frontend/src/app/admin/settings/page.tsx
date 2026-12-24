@@ -222,6 +222,7 @@ export default function AdminSettingsPage() {
       p.monthlyRatePercent != null &&
       p.termMonths != null &&
       p.maxDownPercent != null &&
+      p.minScore != null &&
       (p.scoreTiers?.length ?? 0) > 0
   );
 
@@ -515,6 +516,14 @@ export default function AdminSettingsPage() {
             }
             suffix="%"
             onChange={(v) => setPolicy({ maxDownPercent: v === '' ? null : Number(v) })}
+          />
+          <PolicyNumber
+            label={t.admin.creditPolicy.minScore}
+            hint={t.admin.creditPolicy.minScoreHint}
+            value={
+              form.creditPolicy?.minScore == null ? '' : String(form.creditPolicy.minScore)
+            }
+            onChange={(v) => setPolicy({ minScore: v === '' ? null : Number(v) })}
           />
           <PolicyNumber
             label={t.admin.creditPolicy.retentionDays}

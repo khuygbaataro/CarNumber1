@@ -146,7 +146,21 @@ export const adminApi = {
     request<CreditApplication>(`/credit/applications/${id}`),
   updateCreditApplication: (
     id: string,
-    patch: { status?: CreditStatus; internalNote?: string }
+    patch: {
+      status?: CreditStatus;
+      internalNote?: string;
+      underwriting?: {
+        cib?: {
+          pulled: boolean;
+          hasBadLoans: boolean;
+          badLoansTelecomOnly: boolean;
+          note: string;
+        };
+        score?: number | null;
+        business?: { sector: string; note: string };
+        vehicleValuation?: number | null;
+      };
+    }
   ) =>
     request<CreditApplication>(`/credit/applications/${id}`, {
       method: 'PATCH',

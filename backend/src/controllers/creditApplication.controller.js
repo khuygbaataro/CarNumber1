@@ -4,7 +4,8 @@ const { EMPLOYMENT, STATUS } = require('../models/CreditApplication');
 const Vehicle = require('../models/Vehicle');
 const Settings = require('../models/Settings');
 const ApiError = require('../utils/ApiError');
-const { isPolicyComplete, calculateDownPayment } = require('../utils/downPayment');
+const { isPolicyComplete } = require('../utils/downPayment');
+const { assess } = require('../utils/underwriting');
 const {
   confirmDocument,
   downloadUrl,
@@ -233,21 +234,11 @@ const getApplication = async (req, res, next) => {
       url: downloadUrl(doc),
     }));
 
-    // A preliminary figure for the economist, worked out live from today's
-    // policy rather than stored. It is marked `declared` because that is
-    // what it rests on: the buyer's own numbers, not a read statement. Once
-    // statements are parsed this is recomputed from the verified income.
-    //
-    // The customer never sees it. Nothing is written back to the record,
-    // so changing a policy value changes this page and no history with it.
+    // The four gates, run live against today's policy rather than stored.
+    // Nothing is written back, so changing a limit changes this page and
+    // no record with it — and the customer never sees any of it.
     const settings = await Settings.findOne().lean();
-    const preview = calculateDownPayment({
-      price: application.vehicle?.price,
-      income: application.declared?.monthlyIncome,
-      declaredDebt: application.declared?.monthlyDebt,
-      creditScore: application.declared?.creditScore,
-      policy: settings?.creditPolicy,
-    });
+    const review = assess(application, settings?.creditPolicy);
 
     res.json({
       success: true,
@@ -255,7 +246,7 @@ const getApplication = async (req, res, next) => {
         ...application,
         documents,
         linkTtlSeconds: DOWNLOAD_TTL_SECONDS,
-        preview: { ...preview, basedOn: 'declared' },
+        review,
       },
     });
   } catch (error) {
@@ -298,6 +289,65 @@ const updateApplication = async (req, res, next) => {
       // The note itself is not copied into the trail. It can hold anything
       // the economist typed, and the trail is the part that gets exported.
       entries.push({ ...actor, action: 'note' });
+    }
+
+    // --- what the economist found out ---
+    // Each of these moves a gate, so each one is written into the trail by
+    // name. Who said the bureau file was clean is exactly the sort of thing
+    // somebody asks about six months later.
+    const u = req.body?.underwriting;
+    if (u && typeof u === 'object') {
+      if (u.cib && typeof u.cib === 'object') {
+        const before = application.underwriting.cib.pulled;
+        application.underwriting.cib.pulled = Boolean(u.cib.pulled);
+        application.underwriting.cib.hasBadLoans = Boolean(u.cib.hasBadLoans);
+        application.underwriting.cib.badLoansTelecomOnly = Boolean(u.cib.badLoansTelecomOnly);
+        application.underwriting.cib.note = String(u.cib.note || '').slice(0, 2000);
+        if (!before && application.underwriting.cib.pulled) {
+          application.underwriting.cib.at = new Date();
+        }
+        entries.push({
+          ...actor,
+          action: 'cib',
+          detail: application.underwriting.cib.pulled
+            ? `${application.underwriting.cib.hasBadLoans ? 'муу ангилалтай зээлтэй' : 'цэвэр'}${
+                application.underwriting.cib.badLoansTelecomOnly ? ' (зөвхөн холбооны)' : ''
+              }`
+            : 'аваагүй',
+        });
+      }
+      if (u.score !== undefined) {
+        const score = u.score === '' || u.score === null ? null : Number(u.score);
+        if (score !== null && (!Number.isFinite(score) || score < 0 || score > 1000)) {
+          throw new ApiError(400, 'Зээлжих зэрэглэлийн оноо буруу байна');
+        }
+        application.underwriting.score = score;
+        entries.push({ ...actor, action: 'score', detail: score === null ? 'хоосон' : String(score) });
+      }
+      if (u.business && typeof u.business === 'object') {
+        application.underwriting.business.sector = String(u.business.sector || '').slice(0, 120);
+        application.underwriting.business.note = String(u.business.note || '').slice(0, 4000);
+        entries.push({
+          ...actor,
+          action: 'business',
+          detail: application.underwriting.business.sector || 'хоосон',
+        });
+      }
+      if (u.vehicleValuation !== undefined) {
+        const value =
+          u.vehicleValuation === '' || u.vehicleValuation === null
+            ? null
+            : Number(u.vehicleValuation);
+        if (value !== null && (!Number.isFinite(value) || value < 0)) {
+          throw new ApiError(400, 'Машины үнэлгээ буруу байна');
+        }
+        application.underwriting.vehicleValuation = value;
+        entries.push({
+          ...actor,
+          action: 'valuation',
+          detail: value === null ? 'хоосон' : String(value),
+        });
+      }
     }
 
     if (entries.length) application.history.push(...entries);

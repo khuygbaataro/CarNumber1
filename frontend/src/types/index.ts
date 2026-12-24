@@ -184,6 +184,8 @@ export interface CreditPolicy {
   monthlyRatePercent?: number | null;
   termMonths?: number | null;
   maxDownPercent?: number | null;
+  /** Зээлжих зэрэглэлийн онооны доод хязгаар. A gate, not a band. */
+  minScore?: number | null;
   scoreTiers?: ScoreTier[];
   documentRetentionDays?: number | null;
 }
@@ -258,7 +260,8 @@ export interface CreditApplication {
   status: CreditStatus;
   internalNote: string;
   history: CreditHistoryEntry[];
-  preview?: CreditPreview;
+  underwriting?: CreditUnderwriting;
+  review?: CreditReview;
   createdAt: string;
   updatedAt: string;
   /** Only on the detail endpoint: how long its document links last. */
@@ -279,18 +282,17 @@ export interface UploadSignature {
 }
 
 /**
- * The arithmetic, as the server works it out for the economist's screen.
- * Never stored and never shown to a customer: it is recomputed on each
- * view from whatever the policy says today.
+ * The four gates, as the server runs them: the bureau reference, the
+ * rating score, the income, then the car. Recomputed on every view and
+ * never stored, and never shown to a customer.
  */
-export interface CreditPreview {
+export type GateKey = 'cib' | 'score' | 'income' | 'vehicle';
+export type GateState = 'pending' | 'pass' | 'fail' | 'review';
+
+export interface DownPaymentResult {
   ok: boolean;
-  basedOn: 'declared' | 'statement';
-  /** Present when ok is false — why no figure could be produced. */
-  reason?: 'policy_incomplete' | 'bad_input' | 'score_missing' | 'score_below_tiers';
+  reason?: string;
   note?: string;
-  income?: number;
-  debt?: number;
   maxPayment?: number;
   maxLoan?: number;
   ratioPercent?: number;
@@ -306,3 +308,43 @@ export interface CreditPreview {
   capPercent?: number;
   affordablePrice?: number;
 }
+
+export interface Gate {
+  key: GateKey;
+  state: GateState;
+  note: string;
+  /** score gate */
+  score?: number;
+  /** income gate */
+  income?: number;
+  debt?: number;
+  allowance?: number;
+  ratioPercent?: number;
+  verified?: boolean;
+  /** vehicle gate */
+  against?: number;
+  zeroDown?: boolean;
+  result?: DownPaymentResult;
+}
+
+export interface CreditReview {
+  state: GateState;
+  stoppedAt: GateKey | null;
+  steps: Gate[];
+  note: string;
+}
+
+/** What the office found out, which the buyer cannot supply themselves. */
+export interface CreditUnderwriting {
+  cib: {
+    pulled: boolean;
+    hasBadLoans: boolean;
+    badLoansTelecomOnly: boolean;
+    note: string;
+    at: string | null;
+  };
+  score: number | null;
+  business: { sector: string; note: string };
+  vehicleValuation: number | null;
+}
+

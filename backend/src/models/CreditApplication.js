@@ -141,6 +141,45 @@ const creditApplicationSchema = new mongoose.Schema(
     // --- what they sent (step 3) ---
     documents: { type: [documentSchema], default: [] },
 
+    /**
+     * What the economist found out, which the applicant cannot supply.
+     *
+     * The credit bureau reference and the rating score are pulled by the
+     * office, not uploaded by the buyer, so these are typed in here after
+     * the request arrives. Until they are, the checks that depend on them
+     * sit at "pending" rather than passing quietly.
+     */
+    underwriting: {
+      cib: {
+        /** The bureau reference has been pulled. Nothing runs before this. */
+        pulled: { type: Boolean, default: false },
+        /** Unpaid or overdue loans in a bad class sit on the file. */
+        hasBadLoans: { type: Boolean, default: false },
+        /**
+         * ...but all of them are phone or telecom credit.
+         *
+         * The showroom's own rule, and the reason this is two fields rather
+         * than one: a Unitel handset in arrears is not the same fact as a
+         * defaulted car loan, and the office does not want it read as one.
+         */
+        badLoansTelecomOnly: { type: Boolean, default: false },
+        note: { type: String, default: '' },
+        at: { type: Date, default: null },
+      },
+      /** Зээлжих зэрэглэлийн оноо, as pulled — not the buyer's guess. */
+      score: { type: Number, default: null },
+      /** What they actually do, in the economist's words. */
+      business: {
+        sector: { type: String, default: '', trim: true },
+        note: { type: String, default: '' },
+      },
+      /**
+       * What the car is worth, when that is not what it is priced at.
+       * Lending is against the valuation; empty means use the price.
+       */
+      vehicleValuation: { type: Number, default: null },
+    },
+
     // --- what the machine made of it (phases 3 and 4 fill these) ---
     analysisState: { type: String, enum: ANALYSIS, default: 'pending', index: true },
     /** Why it went to a human, when it did. Shown to the economist. */

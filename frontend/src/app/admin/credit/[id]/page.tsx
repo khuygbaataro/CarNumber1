@@ -4,7 +4,7 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { adminApi } from '@/lib/adminApi';
-import { CreditApplication, CreditPreview, CreditStatus } from '@/types';
+import { CreditApplication, CreditUnderwriting, Gate, CreditReview, CreditStatus } from '@/types';
 import {
   CREDIT_STATUSES,
   analysisLabel,
@@ -44,6 +44,10 @@ export default function AdminCreditDetailPage({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  // What the office found out. Kept in its own state so the economist can
+  // type a score, save, and watch the gates below re-run on the answer.
+  const [uw, setUw] = useState<CreditUnderwriting>(BLANK_UNDERWRITING);
+
   useEffect(() => {
     let live = true;
     adminApi
@@ -53,6 +57,7 @@ export default function AdminCreditDetailPage({
         setApp(data);
         setStatus(data.status);
         setNote(data.internalNote || '');
+        setUw({ ...BLANK_UNDERWRITING, ...(data.underwriting || {}) });
       })
       .catch(() => live && setError(t.admin.credit.notFound))
       .finally(() => live && setLoading(false));
@@ -68,8 +73,22 @@ export default function AdminCreditDetailPage({
       const updated = await adminApi.updateCreditApplication(id, {
         status,
         internalNote: note,
+        underwriting: {
+          cib: {
+            pulled: uw.cib.pulled,
+            hasBadLoans: uw.cib.hasBadLoans,
+            badLoansTelecomOnly: uw.cib.badLoansTelecomOnly,
+            note: uw.cib.note,
+          },
+          score: uw.score,
+          business: uw.business,
+          vehicleValuation: uw.vehicleValuation,
+        },
       });
-      setApp(updated);
+      // PATCH answers with the record; the gates are only worked out on a
+      // GET, so re-read rather than show a page with stale ones.
+      setApp(await adminApi.getCreditApplication(id));
+      void updated;
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.admin.credit.loadError);
@@ -236,12 +255,12 @@ export default function AdminCreditDetailPage({
           </Panel>
 
           {/* --- the maths, once there is any --- */}
-          <Panel title={t.admin.credit.assessmentTitle}>
-            {app.preview?.ok ? (
-              <Preview preview={app.preview} />
+          <Panel title={t.admin.credit.reviewTitle}>
+            {app.review?.steps?.length ? (
+              <Chain review={app.review} />
             ) : (
               <p className="text-sm text-gray-500">
-                {app.preview?.note || app.analysisNote || t.admin.credit.noAssessment}
+                {app.review?.note || app.analysisNote || t.admin.credit.noAssessment}
               </p>
             )}
             {app.warnings?.length > 0 && (
@@ -261,6 +280,90 @@ export default function AdminCreditDetailPage({
 
         {/* --- the only part a person changes --- */}
         <div className="space-y-5">
+          {/* What the office goes and finds out. These move the gates on
+              the left, so they sit above the status rather than below it —
+              you fill these in first, then decide. */}
+          <Panel title={t.admin.credit.underwritingTitle}>
+            <p className="-mt-1 mb-3 text-xs text-gray-500">
+              {t.admin.credit.underwritingHint}
+            </p>
+
+            <Check
+              label={t.admin.credit.cibPulled}
+              checked={uw.cib.pulled}
+              onChange={(v) => setUw({ ...uw, cib: { ...uw.cib, pulled: v } })}
+            />
+            {uw.cib.pulled && (
+              <div className="mt-2 space-y-2 border-l-2 border-line pl-3">
+                <Check
+                  label={t.admin.credit.cibHasBadLoans}
+                  checked={uw.cib.hasBadLoans}
+                  onChange={(v) => setUw({ ...uw, cib: { ...uw.cib, hasBadLoans: v } })}
+                />
+                {uw.cib.hasBadLoans && (
+                  <div className="pl-5">
+                    <Check
+                      label={t.admin.credit.cibTelecomOnly}
+                      hint={t.admin.credit.cibTelecomHint}
+                      checked={uw.cib.badLoansTelecomOnly}
+                      onChange={(v) =>
+                        setUw({ ...uw, cib: { ...uw.cib, badLoansTelecomOnly: v } })
+                      }
+                    />
+                  </div>
+                )}
+                <textarea
+                  className="input min-h-[60px] text-sm"
+                  value={uw.cib.note}
+                  onChange={(e) => setUw({ ...uw, cib: { ...uw.cib, note: e.target.value } })}
+                  placeholder={t.admin.credit.cibNote}
+                />
+              </div>
+            )}
+
+            <label className="label mt-4">{t.admin.credit.scoreLabel}</label>
+            <input
+              type="number"
+              className="input"
+              value={uw.score ?? ''}
+              onChange={(e) =>
+                setUw({ ...uw, score: e.target.value === '' ? null : Number(e.target.value) })
+              }
+            />
+
+            <label className="label mt-4">{t.admin.credit.businessSector}</label>
+            <input
+              className="input"
+              value={uw.business.sector}
+              onChange={(e) =>
+                setUw({ ...uw, business: { ...uw.business, sector: e.target.value } })
+              }
+            />
+            <p className="mt-1 text-xs text-gray-500">{t.admin.credit.businessSectorHint}</p>
+            <textarea
+              className="input mt-2 min-h-[70px] text-sm"
+              value={uw.business.note}
+              onChange={(e) =>
+                setUw({ ...uw, business: { ...uw.business, note: e.target.value } })
+              }
+              placeholder={t.admin.credit.businessNote}
+            />
+
+            <label className="label mt-4">{t.admin.credit.valuationLabel}</label>
+            <input
+              type="number"
+              className="input"
+              value={uw.vehicleValuation ?? ''}
+              onChange={(e) =>
+                setUw({
+                  ...uw,
+                  vehicleValuation: e.target.value === '' ? null : Number(e.target.value),
+                })
+              }
+            />
+            <p className="mt-1 text-xs text-gray-500">{t.admin.credit.valuationHint}</p>
+          </Panel>
+
           <Panel title={t.admin.credit.colStatus}>
             <select
               className="input"
@@ -365,64 +468,154 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 
+/** An application nobody has looked into yet. */
+const BLANK_UNDERWRITING: CreditUnderwriting = {
+  cib: { pulled: false, hasBadLoans: false, badLoansTelecomOnly: false, note: '', at: null },
+  score: null,
+  business: { sector: '', note: '' },
+  vehicleValuation: null,
+};
+
+const GATE_TITLES: Record<string, string> = {
+  cib: t.admin.credit.gateCib,
+  score: t.admin.credit.gateScore,
+  income: t.admin.credit.gateIncome,
+  vehicle: t.admin.credit.gateVehicle,
+};
+
+const GATE_STATE: Record<string, { label: string; dot: string; text: string }> = {
+  pending: { label: t.admin.credit.gatePending, dot: 'bg-gray-300', text: 'text-gray-500' },
+  pass: { label: t.admin.credit.gatePass, dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  fail: { label: t.admin.credit.gateFail, dot: 'bg-red-500', text: 'text-red-700' },
+  review: { label: t.admin.credit.gateReview, dot: 'bg-amber-500', text: 'text-amber-700' },
+};
+
+const GATE_ORDER = ['cib', 'score', 'income', 'vehicle'] as const;
+
 /**
- * The figure, for the economist only.
- *
- * It is deliberately plain. Nothing here is a verdict, nothing is coloured
- * green for "yes", and the line under it says what the number rests on —
- * the buyer's own word, until a statement has been read.
+ * The four gates in order, with the ones that never ran left visible and
+ * greyed. Seeing that the statement was never read because the bureau file
+ * stopped it is the whole point of showing the chain rather than a verdict.
  */
-function Preview({ preview }: { preview: CreditPreview }) {
-  const p = preview;
+function Chain({ review }: { review: CreditReview }) {
+  const ran = new Map(review.steps.map((s) => [s.key, s]));
   return (
     <div>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-3xl font-extrabold text-ink">{p.downPercent}%</span>
-        <span className="text-lg font-semibold text-gray-700">{money(p.downAmount ?? 0)}</span>
-        <span className="text-xs text-gray-500">{t.admin.credit.previewDown}</span>
-      </div>
-
-      <p className="mt-1 text-xs text-gray-500">
-        {/* Which of the two rules decided it — the arithmetic or the band. */}
-        {t.admin.credit.previewFromRatio(p.ratioPercent ?? 0)}
-        {' · '}
-        {t.admin.credit.previewFromTier(p.tierPercent ?? 0)}
-        {p.tier ? ` (${p.tier.label})` : ''}
-      </p>
-
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
-        <PreviewCell label={t.admin.credit.previewLoan} value={money(p.loanAmount ?? 0)} />
-        <PreviewCell label={t.admin.credit.previewMonthly} value={money(p.monthlyPayment ?? 0)} />
-        <PreviewCell label={t.admin.credit.previewCeiling} value={money(p.maxPayment ?? 0)} />
-        <PreviewCell
-          label={t.admin.credit.previewTier}
-          value={p.tier ? `${p.tier.label} (${p.tier.minScore}+)` : '—'}
-        />
-      </dl>
-
-      <p className="mt-3 text-xs text-gray-400">
-        {t.admin.credit.previewTerms(p.termMonths ?? 0, p.monthlyRatePercent ?? 0)}
-      </p>
-
-      {p.overCap && (
-        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-          {t.admin.credit.previewOverCap(p.capPercent ?? 0, money(p.affordablePrice ?? 0))}
-        </p>
-      )}
-
-      <p className="mt-3 border-t border-line pt-3 text-xs text-gray-500">
-        {p.basedOn === 'declared' ? t.admin.credit.previewDeclared : ''}{' '}
-        {t.admin.credit.previewHidden}
+      <ol className="space-y-3">
+        {GATE_ORDER.map((key, i) => {
+          const gate = ran.get(key);
+          const state = GATE_STATE[gate?.state ?? 'pending'];
+          return (
+            <li key={key} className="flex gap-3">
+              <span className="mt-1.5 flex flex-col items-center">
+                <span className={`h-2.5 w-2.5 rounded-full ${gate ? state.dot : 'bg-gray-200'}`} />
+                {i < GATE_ORDER.length - 1 && (
+                  <span className="mt-1 h-full w-px flex-1 bg-line" />
+                )}
+              </span>
+              <div className={`flex-1 pb-1 ${gate ? '' : 'opacity-50'}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="text-sm font-semibold text-ink">{GATE_TITLES[key]}</span>
+                  <span className={`text-xs font-medium ${gate ? state.text : 'text-gray-400'}`}>
+                    {gate ? state.label : t.admin.credit.gateSkipped}
+                  </span>
+                </div>
+                {gate && (
+                  <p
+                    className={`mt-0.5 text-sm ${
+                      gate.state === 'review' ? 'text-amber-700' : 'text-gray-600'
+                    }`}
+                  >
+                    {gate.note}
+                  </p>
+                )}
+                {gate?.key === 'vehicle' && gate.result?.ok && <Figures gate={gate} />}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-4 border-t border-line pt-3 text-xs text-gray-500">
+        {t.admin.credit.reviewHidden}
       </p>
     </div>
   );
 }
 
-function PreviewCell({ label, value }: { label: string; value: string }) {
+/** The numbers the last gate produced. Figures, never a verdict. */
+function Figures({ gate }: { gate: Gate }) {
+  const r = gate.result;
+  if (!r?.ok) return null;
+  return (
+    <div className="mt-2 rounded-xl bg-gray-50 p-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-2xl font-extrabold text-ink">
+          {gate.zeroDown ? t.admin.credit.previewZeroDown : `${r.downPercent}%`}
+        </span>
+        {!gate.zeroDown && (
+          <span className="text-base font-semibold text-gray-700">{money(r.downAmount ?? 0)}</span>
+        )}
+        <span className="text-xs text-gray-500">{t.admin.credit.previewDown}</span>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
+        <Cell label={t.admin.credit.previewLoan} value={money(r.loanAmount ?? 0)} />
+        <Cell label={t.admin.credit.previewMonthly} value={money(r.monthlyPayment ?? 0)} />
+        <Cell label={t.admin.credit.previewCeiling} value={money(r.maxPayment ?? 0)} />
+        <Cell
+          label={t.admin.credit.previewTier}
+          value={r.tier ? `${r.tier.label} (${r.tier.minScore}+)` : '—'}
+        />
+      </dl>
+      <p className="mt-2 text-xs leading-relaxed text-gray-400">
+        {t.admin.credit.previewFromRatio(r.ratioPercent ?? 0)}
+        {' · '}
+        {t.admin.credit.previewFromTier(r.tierPercent ?? 0)}
+        <br />
+        {t.admin.credit.previewTerms(r.termMonths ?? 0, r.monthlyRatePercent ?? 0)}
+        {' · '}
+        {t.admin.credit.previewAgainst(money(gate.against ?? 0))}
+      </p>
+      {r.overCap && (
+        <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
+          {t.admin.credit.previewOverCap(r.capPercent ?? 0, money(r.affordablePrice ?? 0))}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Cell({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs text-gray-500">{label}</dt>
       <dd className="text-sm font-semibold text-ink">{value}</dd>
     </div>
+  );
+}
+
+function Check({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer gap-2.5">
+      <input
+        type="checkbox"
+        className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>
+        <span className="text-sm leading-snug text-ink">{label}</span>
+        {hint && <span className="block text-xs text-gray-500">{hint}</span>}
+      </span>
+    </label>
   );
 }

@@ -40,6 +40,10 @@ const applyCreditPolicy = (policy, $set) => {
       max: 100,
     });
   }
+  if (policy.minScore !== undefined) {
+    // A rating score, so the range is the scale's, not a percentage's.
+    $set['creditPolicy.minScore'] = numberOrNull(policy.minScore, { min: 0, max: 1000 });
+  }
   if (policy.documentRetentionDays !== undefined) {
     $set['creditPolicy.documentRetentionDays'] = numberOrNull(policy.documentRetentionDays, {
       min: 1,
