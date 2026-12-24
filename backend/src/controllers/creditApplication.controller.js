@@ -326,6 +326,17 @@ const updateApplication = async (req, res, next) => {
         application.underwriting.cib.hasBadLoans = Boolean(u.cib.hasBadLoans);
         application.underwriting.cib.badLoansTelecomOnly = Boolean(u.cib.badLoansTelecomOnly);
         application.underwriting.cib.note = String(u.cib.note || '').slice(0, 2000);
+        // Who lent it. The gate classifies these itself, which is why they
+        // are stored rather than reduced to the tick box above.
+        application.underwriting.cib.badLoans = (
+          Array.isArray(u.cib.badLoans) ? u.cib.badLoans : []
+        )
+          .slice(0, 30)
+          .map((row) => ({
+            creditor: String(row?.creditor || '').trim().slice(0, 120),
+            amount: Number.isFinite(Number(row?.amount)) ? Number(row.amount) : null,
+          }))
+          .filter((row) => row.creditor);
         if (!before && application.underwriting.cib.pulled) {
           application.underwriting.cib.at = new Date();
         }

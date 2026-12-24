@@ -261,6 +261,11 @@ export interface CreditApplication {
   internalNote: string;
   history: CreditHistoryEntry[];
   underwriting?: CreditUnderwriting;
+  /** The economist's working notes with the assistant, kept on the file. */
+  assistantThread?: AssistantTurn[];
+  /** 'chat' when the assistant on the car page collected it. */
+  source?: 'form' | 'chat';
+  transcript?: { role: string; content: string }[];
   review?: CreditReview;
   createdAt: string;
   updatedAt: string;
@@ -335,11 +340,19 @@ export interface CreditReview {
 }
 
 /** What the office found out, which the buyer cannot supply themselves. */
+export interface AssistantTurn {
+  role: 'user' | 'assistant';
+  content: string;
+  at?: string;
+}
+
 export interface CreditUnderwriting {
   cib: {
     pulled: boolean;
     hasBadLoans: boolean;
     badLoansTelecomOnly: boolean;
+    /** Who lent the money. The gate classifies these itself. */
+    badLoans?: { creditor: string; amount?: number | null }[];
     note: string;
     at: string | null;
   };

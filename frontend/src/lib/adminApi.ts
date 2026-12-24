@@ -1,6 +1,7 @@
 import { API_URL } from './api';
 import { getToken, clearToken } from './auth';
 import {
+  AssistantTurn,
   CreditApplication,
   CreditStatus,
   Lead,
@@ -154,6 +155,7 @@ export const adminApi = {
           pulled: boolean;
           hasBadLoans: boolean;
           badLoansTelecomOnly: boolean;
+          badLoans?: { creditor: string; amount?: number | null }[];
           note: string;
         };
         score?: number | null;
@@ -168,6 +170,21 @@ export const adminApi = {
     }),
   deleteCreditApplication: (id: string) =>
     request<unknown>(`/credit/applications/${id}`, { method: 'DELETE' }),
+
+  /**
+   * Asks the assistant about one application. An empty message means
+   * "read it and tell me what you see" — the economist's first click.
+   */
+  askCreditAssistant: (id: string, message: string) =>
+    request<{ reply: string; thread: AssistantTurn[] }>(
+      `/credit/applications/${id}/assistant`,
+      { method: 'POST', body: JSON.stringify({ message }) }
+    ),
+
+  clearCreditAssistant: (id: string) =>
+    request<{ thread: AssistantTurn[] }>(`/credit/applications/${id}/assistant`, {
+      method: 'DELETE',
+    }),
 
   /** Public-site traffic for the dashboard. */
   getTraffic: (window: TrafficWindow) =>

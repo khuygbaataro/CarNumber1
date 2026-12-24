@@ -193,6 +193,15 @@ const creditApplicationSchema = new mongoose.Schema(
          * defaulted car loan, and the office does not want it read as one.
          */
         badLoansTelecomOnly: { type: Boolean, default: false },
+        /**
+         * The bad-classification lines off the reference, as the economist
+         * read them. Who lent the money is the question the whole gate
+         * turns on — see utils/creditors.js.
+         */
+        badLoans: {
+          type: [{ creditor: String, amount: { type: Number, default: null }, _id: false }],
+          default: [],
+        },
         note: { type: String, default: '' },
         at: { type: Date, default: null },
       },
@@ -220,6 +229,17 @@ const creditApplicationSchema = new mongoose.Schema(
     warnings: { type: [String], default: [] },
 
     // --- where a person has taken it ---
+    /**
+     * The economist's conversation with the assistant about this file.
+     *
+     * Kept on the record rather than in a session, because it is working
+     * notes on one application and that is where an economist looks for
+     * them six weeks later. Capped in the controller.
+     */
+    assistantThread: {
+      type: [{ role: String, content: String, at: { type: Date, default: Date.now }, _id: false }],
+      default: [],
+    },
     status: { type: String, enum: STATUS, default: 'new', index: true },
     /** The economist's own notes. Never shown to the applicant. */
     internalNote: { type: String, default: '' },

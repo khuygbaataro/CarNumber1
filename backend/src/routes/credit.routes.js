@@ -8,6 +8,10 @@ const {
   deleteApplication,
 } = require('../controllers/creditApplication.controller');
 const { createUploadSignature } = require('../controllers/creditDocument.controller');
+const {
+  askAssistant,
+  clearAssistant,
+} = require('../controllers/creditAssistant.controller');
 const { protect } = require('../middleware/auth.middleware');
 
 const router = express.Router();
@@ -43,6 +47,10 @@ router.post('/applications', applyLimiter, createApplication);
 router.get('/applications', protect, listApplications);
 router.get('/applications/:id', protect, getApplication);
 router.patch('/applications/:id', protect, updateApplication);
+
+// The economist's assistant. Staff only, and it reads one file at a time.
+router.post('/applications/:id/assistant', protect, askAssistant);
+router.delete('/applications/:id/assistant', protect, clearAssistant);
 router.delete('/applications/:id', protect, deleteApplication);
 
 module.exports = router;

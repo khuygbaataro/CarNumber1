@@ -4,7 +4,14 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { adminApi } from '@/lib/adminApi';
-import { CreditApplication, CreditUnderwriting, Gate, CreditReview, CreditStatus } from '@/types';
+import {
+  AssistantTurn,
+  CreditApplication,
+  CreditUnderwriting,
+  Gate,
+  CreditReview,
+  CreditStatus,
+} from '@/types';
 import {
   CREDIT_STATUSES,
   analysisLabel,
@@ -16,6 +23,7 @@ import {
   shortDate,
 } from '@/lib/credit';
 import { t } from '@/lib/labels';
+import { SECTORS } from '@/lib/sectors';
 
 /**
  * One application on one page, which is what the spec asks for: car,
@@ -48,6 +56,13 @@ export default function AdminCreditDetailPage({
   // type a score, save, and watch the gates below re-run on the answer.
   const [uw, setUw] = useState<CreditUnderwriting>(BLANK_UNDERWRITING);
 
+  // The assistant's notes on this file. Loaded with the record, so an
+  // economist coming back to it weeks later sees what was said last time.
+  const [thread, setThread] = useState<AssistantTurn[]>([]);
+  const [ask, setAsk] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState('');
+
   useEffect(() => {
     let live = true;
     adminApi
@@ -58,6 +73,7 @@ export default function AdminCreditDetailPage({
         setStatus(data.status);
         setNote(data.internalNote || '');
         setUw({ ...BLANK_UNDERWRITING, ...(data.underwriting || {}) });
+    setThread(data.assistantThread || []);
       })
       .catch(() => live && setError(t.admin.credit.notFound))
       .finally(() => live && setLoading(false));
@@ -65,6 +81,24 @@ export default function AdminCreditDetailPage({
       live = false;
     };
   }, [id]);
+
+  /**
+   * One turn with the assistant. An empty box means "read it and tell me
+   * what you see", which is the first thing an economist wants.
+   */
+  const runAssistant = async (message: string) => {
+    setAskError('');
+    setAsking(true);
+    try {
+      const data = await adminApi.askCreditAssistant(id, message.trim());
+      setThread(data.thread || []);
+      setAsk('');
+    } catch (e) {
+      setAskError((e as Error).message || t.admin.credit.assistantFailed);
+    } finally {
+      setAsking(false);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -78,6 +112,7 @@ export default function AdminCreditDetailPage({
             pulled: uw.cib.pulled,
             hasBadLoans: uw.cib.hasBadLoans,
             badLoansTelecomOnly: uw.cib.badLoansTelecomOnly,
+            badLoans: uw.cib.badLoans || [],
             note: uw.cib.note,
           },
           score: uw.score,
@@ -276,6 +311,109 @@ export default function AdminCreditDetailPage({
               </div>
             )}
           </Panel>
+
+          {/* --- what the buyer actually said, when they used the chat --- */}
+          {app.transcript && app.transcript.length > 0 && (
+            <Panel title={t.admin.credit.transcriptTitle}>
+              <p className="-mt-1 mb-3 text-xs text-gray-500">
+                {t.admin.credit.transcriptHint}
+              </p>
+              <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                {app.transcript.map((turn, i) => (
+                  <div
+                    key={i}
+                    className={turn.role === 'user' ? 'flex justify-end' : 'flex justify-start'}
+                  >
+                    <p
+                      className={
+                        turn.role === 'user'
+                          ? 'max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-brand-tint px-3 py-1.5 text-sm leading-relaxed text-ink'
+                          : 'max-w-[85%] whitespace-pre-wrap rounded-xl rounded-bl-sm bg-gray-50 px-3 py-1.5 text-sm leading-relaxed text-gray-600'
+                      }
+                    >
+                      {turn.content}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          )}
+
+          {/* --- the assistant, reading the same file --- */}
+          <Panel title={t.admin.credit.assistantTitle}>
+            <p className="-mt-1 mb-3 text-xs leading-relaxed text-gray-500">
+              {t.admin.credit.assistantHint}
+            </p>
+
+            {thread.length > 0 && (
+              <div className="mb-3 space-y-3">
+                {thread.map((turn, i) => (
+                  <div key={i}>
+                    <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-gray-400">
+                      {turn.role === 'assistant'
+                        ? t.admin.credit.assistantWho
+                        : t.admin.credit.economistWho}
+                    </p>
+                    <p
+                      className={
+                        turn.role === 'assistant'
+                          ? 'whitespace-pre-wrap rounded-xl bg-brand-tint px-3.5 py-2.5 text-sm leading-relaxed text-ink'
+                          : 'whitespace-pre-wrap rounded-xl bg-gray-50 px-3.5 py-2.5 text-sm leading-relaxed text-gray-700'
+                      }
+                    >
+                      {turn.content}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {askError && (
+              <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {askError}
+              </p>
+            )}
+
+            <textarea
+              className="input min-h-[72px] resize-y"
+              value={ask}
+              onChange={(e) => setAsk(e.target.value)}
+              placeholder={t.admin.credit.assistantPlaceholder}
+              disabled={asking}
+            />
+
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn-primary text-sm"
+                disabled={asking}
+                onClick={() => void runAssistant(ask)}
+              >
+                {asking
+                  ? t.admin.credit.assistantWorking
+                  : thread.length
+                    ? t.admin.credit.assistantAsk
+                    : t.admin.credit.assistantStart}
+              </button>
+              {thread.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-ghost text-sm"
+                  disabled={asking}
+                  onClick={async () => {
+                    await adminApi.clearCreditAssistant(id);
+                    setThread([]);
+                  }}
+                >
+                  {t.admin.credit.assistantClear}
+                </button>
+              )}
+            </div>
+
+            <p className="mt-2.5 text-[11px] leading-relaxed text-gray-400">
+              {t.admin.credit.assistantLimits}
+            </p>
+          </Panel>
         </div>
 
         {/* --- the only part a person changes --- */}
@@ -312,6 +450,35 @@ export default function AdminCreditDetailPage({
                     />
                   </div>
                 )}
+                {uw.cib.hasBadLoans && (
+                  <div className="pl-5">
+                    {/* Who lent it, one per line. The gate reads these and
+                        works the telecom exception out for itself rather
+                        than relying on the box above being ticked right. */}
+                    <label className="label">{t.admin.credit.creditorsLabel}</label>
+                    <textarea
+                      className="input min-h-[60px] text-sm"
+                      value={(uw.cib.badLoans || []).map((row) => row.creditor).join('\n')}
+                      onChange={(e) =>
+                        setUw({
+                          ...uw,
+                          cib: {
+                            ...uw.cib,
+                            badLoans: e.target.value
+                              .split('\n')
+                              .map((line) => line.trim())
+                              .filter(Boolean)
+                              .map((creditor) => ({ creditor })),
+                          },
+                        })
+                      }
+                      placeholder={t.admin.credit.creditorsPlaceholder}
+                    />
+                    <p className="mt-1 text-xs text-gray-500">
+                      {t.admin.credit.creditorsHint}
+                    </p>
+                  </div>
+                )}
                 <textarea
                   className="input min-h-[60px] text-sm"
                   value={uw.cib.note}
@@ -332,13 +499,23 @@ export default function AdminCreditDetailPage({
             />
 
             <label className="label mt-4">{t.admin.credit.businessSector}</label>
-            <input
+            {/* A list, not a box. Free text here leaves an economist
+                reading eighteen spellings of "худалдаа" six months on,
+                and the list is the showroom's own. */}
+            <select
               className="input"
               value={uw.business.sector}
               onChange={(e) =>
                 setUw({ ...uw, business: { ...uw.business, sector: e.target.value } })
               }
-            />
+            >
+              <option value="">{t.admin.credit.sectorNone}</option>
+              {SECTORS.map((sector) => (
+                <option key={sector.code} value={sector.code}>
+                  {sector.label}
+                </option>
+              ))}
+            </select>
             <p className="mt-1 text-xs text-gray-500">{t.admin.credit.businessSectorHint}</p>
             <textarea
               className="input mt-2 min-h-[70px] text-sm"
@@ -470,7 +647,14 @@ function Field({ label, value }: { label: string; value: string }) {
 
 /** An application nobody has looked into yet. */
 const BLANK_UNDERWRITING: CreditUnderwriting = {
-  cib: { pulled: false, hasBadLoans: false, badLoansTelecomOnly: false, note: '', at: null },
+  cib: {
+    pulled: false,
+    hasBadLoans: false,
+    badLoansTelecomOnly: false,
+    badLoans: [],
+    note: '',
+    at: null,
+  },
   score: null,
   business: { sector: '', note: '' },
   vehicleValuation: null,
