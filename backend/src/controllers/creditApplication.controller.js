@@ -4,6 +4,7 @@ const { EMPLOYMENT, STATUS } = require('../models/CreditApplication');
 const Vehicle = require('../models/Vehicle');
 const Settings = require('../models/Settings');
 const ApiError = require('../utils/ApiError');
+const { isPolicyComplete, calculateDownPayment } = require('../utils/downPayment');
 const {
   confirmDocument,
   downloadUrl,
@@ -111,13 +112,7 @@ const createApplication = async (req, res, next) => {
     // without a figure attached, which is how it arrived before any of this
     // was built. Refusing the customer because the showroom has not filled
     // in a settings page would be the wrong end of the stick entirely.
-    const configured =
-      Number.isFinite(Number(policy.dtiLimit)) &&
-      Number.isFinite(Number(policy.monthlyRatePercent)) &&
-      Number.isFinite(Number(policy.termMonths)) &&
-      Number.isFinite(Number(policy.maxDownPercent)) &&
-      Array.isArray(policy.scoreTiers) &&
-      policy.scoreTiers.length > 0;
+    const configured = isPolicyComplete(policy);
 
     const hasStatement = documents.some((d) => d.kind === 'statement');
     const reference = mintReference();
@@ -238,9 +233,30 @@ const getApplication = async (req, res, next) => {
       url: downloadUrl(doc),
     }));
 
+    // A preliminary figure for the economist, worked out live from today's
+    // policy rather than stored. It is marked `declared` because that is
+    // what it rests on: the buyer's own numbers, not a read statement. Once
+    // statements are parsed this is recomputed from the verified income.
+    //
+    // The customer never sees it. Nothing is written back to the record,
+    // so changing a policy value changes this page and no history with it.
+    const settings = await Settings.findOne().lean();
+    const preview = calculateDownPayment({
+      price: application.vehicle?.price,
+      income: application.declared?.monthlyIncome,
+      declaredDebt: application.declared?.monthlyDebt,
+      creditScore: application.declared?.creditScore,
+      policy: settings?.creditPolicy,
+    });
+
     res.json({
       success: true,
-      data: { ...application, documents, linkTtlSeconds: DOWNLOAD_TTL_SECONDS },
+      data: {
+        ...application,
+        documents,
+        linkTtlSeconds: DOWNLOAD_TTL_SECONDS,
+        preview: { ...preview, basedOn: 'declared' },
+      },
     });
   } catch (error) {
     next(error);

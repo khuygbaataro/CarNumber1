@@ -660,6 +660,21 @@ export const t = {
         'Автомат тооцоо хийгдээгүй байна. Та мэдээллийг өөрөө шалгаж, үйлчлүүлэгчтэй ярина уу.',
       warningsTitle: 'Анхааруулга',
 
+      previewTitle: 'Урьдчилсан тооцоо',
+      previewDeclared:
+        'Үйлчлүүлэгчийн өөрийн мэдүүлсэн тоон дээр бодсон. Банкны хуулгаар баталгаажаагүй.',
+      previewHidden: 'Энэ тоог үйлчлүүлэгч харахгүй. Хадгалагдахгүй, бодлого өөрчлөхөд дахин бодогдоно.',
+      previewDown: 'Урьдчилгаа',
+      previewLoan: 'Зээлийн дүн',
+      previewMonthly: 'Сарын төлбөр',
+      previewCeiling: 'Төлж чадах дээд хэмжээ',
+      previewTier: 'Онооны шатлал',
+      previewFromRatio: (p: number) => `Тооцоогоор ${p}%`,
+      previewFromTier: (p: number) => `Шатлалаар ${p}%`,
+      previewOverCap: (cap: number, price: string) =>
+        `Урьдчилгаа дээд хязгаар (${cap}%)-аас давж байна. Үйлчлүүлэгчид хувь хэлэхгүй — холбогдож ярина. Ойролцоогоор ${price} хүртэлх машин тохирно.`,
+      previewTerms: (months: number, rate: number) => `${months} сар · сарын ${rate}% хүү`,
+
       consentTitle: 'Зөвшөөрөл',
       consentGivenAt: (date: string) => `${date}-нд зөвшөөрсөн`,
 

@@ -4,7 +4,7 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { adminApi } from '@/lib/adminApi';
-import { CreditApplication, CreditStatus } from '@/types';
+import { CreditApplication, CreditPreview, CreditStatus } from '@/types';
 import {
   CREDIT_STATUSES,
   analysisLabel,
@@ -237,13 +237,11 @@ export default function AdminCreditDetailPage({
 
           {/* --- the maths, once there is any --- */}
           <Panel title={t.admin.credit.assessmentTitle}>
-            {app.assessment ? (
-              <pre className="overflow-x-auto rounded-lg bg-gray-50 p-3 text-xs text-gray-700">
-                {JSON.stringify(app.assessment, null, 2)}
-              </pre>
+            {app.preview?.ok ? (
+              <Preview preview={app.preview} />
             ) : (
               <p className="text-sm text-gray-500">
-                {app.analysisNote || t.admin.credit.noAssessment}
+                {app.preview?.note || app.analysisNote || t.admin.credit.noAssessment}
               </p>
             )}
             {app.warnings?.length > 0 && (
@@ -362,6 +360,69 @@ function Field({ label, value }: { label: string; value: string }) {
     <div>
       <dt className="text-xs text-gray-500">{label}</dt>
       <dd className="mt-0.5 font-semibold text-ink">{value}</dd>
+    </div>
+  );
+}
+
+
+/**
+ * The figure, for the economist only.
+ *
+ * It is deliberately plain. Nothing here is a verdict, nothing is coloured
+ * green for "yes", and the line under it says what the number rests on —
+ * the buyer's own word, until a statement has been read.
+ */
+function Preview({ preview }: { preview: CreditPreview }) {
+  const p = preview;
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-3xl font-extrabold text-ink">{p.downPercent}%</span>
+        <span className="text-lg font-semibold text-gray-700">{money(p.downAmount ?? 0)}</span>
+        <span className="text-xs text-gray-500">{t.admin.credit.previewDown}</span>
+      </div>
+
+      <p className="mt-1 text-xs text-gray-500">
+        {/* Which of the two rules decided it — the arithmetic or the band. */}
+        {t.admin.credit.previewFromRatio(p.ratioPercent ?? 0)}
+        {' · '}
+        {t.admin.credit.previewFromTier(p.tierPercent ?? 0)}
+        {p.tier ? ` (${p.tier.label})` : ''}
+      </p>
+
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+        <PreviewCell label={t.admin.credit.previewLoan} value={money(p.loanAmount ?? 0)} />
+        <PreviewCell label={t.admin.credit.previewMonthly} value={money(p.monthlyPayment ?? 0)} />
+        <PreviewCell label={t.admin.credit.previewCeiling} value={money(p.maxPayment ?? 0)} />
+        <PreviewCell
+          label={t.admin.credit.previewTier}
+          value={p.tier ? `${p.tier.label} (${p.tier.minScore}+)` : '—'}
+        />
+      </dl>
+
+      <p className="mt-3 text-xs text-gray-400">
+        {t.admin.credit.previewTerms(p.termMonths ?? 0, p.monthlyRatePercent ?? 0)}
+      </p>
+
+      {p.overCap && (
+        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          {t.admin.credit.previewOverCap(p.capPercent ?? 0, money(p.affordablePrice ?? 0))}
+        </p>
+      )}
+
+      <p className="mt-3 border-t border-line pt-3 text-xs text-gray-500">
+        {p.basedOn === 'declared' ? t.admin.credit.previewDeclared : ''}{' '}
+        {t.admin.credit.previewHidden}
+      </p>
+    </div>
+  );
+}
+
+function PreviewCell({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-gray-500">{label}</dt>
+      <dd className="text-sm font-semibold text-ink">{value}</dd>
     </div>
   );
 }

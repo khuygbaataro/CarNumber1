@@ -258,6 +258,7 @@ export interface CreditApplication {
   status: CreditStatus;
   internalNote: string;
   history: CreditHistoryEntry[];
+  preview?: CreditPreview;
   createdAt: string;
   updatedAt: string;
   /** Only on the detail endpoint: how long its document links last. */
@@ -275,4 +276,33 @@ export interface UploadSignature {
   signature: string;
   expiresIn: number;
   maxBytes: number;
+}
+
+/**
+ * The arithmetic, as the server works it out for the economist's screen.
+ * Never stored and never shown to a customer: it is recomputed on each
+ * view from whatever the policy says today.
+ */
+export interface CreditPreview {
+  ok: boolean;
+  basedOn: 'declared' | 'statement';
+  /** Present when ok is false — why no figure could be produced. */
+  reason?: 'policy_incomplete' | 'bad_input' | 'score_missing' | 'score_below_tiers';
+  note?: string;
+  income?: number;
+  debt?: number;
+  maxPayment?: number;
+  maxLoan?: number;
+  ratioPercent?: number;
+  tierPercent?: number;
+  tier?: { minScore: number; label: string; minDownPercent: number } | null;
+  downPercent?: number;
+  downAmount?: number;
+  loanAmount?: number;
+  monthlyPayment?: number;
+  termMonths?: number;
+  monthlyRatePercent?: number;
+  overCap?: boolean;
+  capPercent?: number;
+  affordablePrice?: number;
 }
