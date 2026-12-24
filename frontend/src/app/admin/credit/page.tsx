@@ -98,7 +98,14 @@ export default function AdminCreditPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-bold text-ink">{a.applicant.name}</p>
+                    <p className="truncate font-bold text-ink">
+                      {a.applicant.name}
+                      {a.source === 'chat' && (
+                        <span className="ml-1.5 align-middle text-xs font-medium text-brand">
+                          {t.admin.credit.viaChat}
+                        </span>
+                      )}
+                    </p>
                     <p className="truncate text-xs text-gray-500">{a.applicant.phone}</p>
                   </div>
                   <span
@@ -132,6 +139,11 @@ export default function AdminCreditPage() {
                     <td className="px-4 py-3">
                       <Link href={`/admin/credit/${a._id}`} className="block">
                         <span className="font-semibold text-ink">{a.applicant.name}</span>
+                        {a.source === 'chat' && (
+                          <span className="ml-1.5 text-xs font-medium text-brand">
+                            {t.admin.credit.viaChat}
+                          </span>
+                        )}
                         <span className="block text-xs text-gray-500">
                           {a.applicant.phone}
                         </span>

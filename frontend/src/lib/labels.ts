@@ -723,6 +723,7 @@ export const t = {
       previewTerms: (months: number, rate: number) => `${months} сар · сарын ${rate}% хүү`,
       previewDeclared: 'Мэдүүлсэн тоон дээр бодсон. Банкны хуулгаар баталгаажаагүй.',
 
+      viaChat: '· чатаар',
       transcriptTitle: 'Чатын яриа',
       transcriptHint: 'Үйлчлүүлэгчийн өөрийн үгээр. Товчилж, засварлаагүй.',
       assistantTitle: 'AI шинжээч',
