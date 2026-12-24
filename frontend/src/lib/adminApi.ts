@@ -1,6 +1,8 @@
 import { API_URL } from './api';
 import { getToken, clearToken } from './auth';
 import {
+  CreditApplication,
+  CreditStatus,
   Lead,
   Settings,
   Vehicle,
@@ -48,6 +50,38 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return json.data as T;
 }
 
+/**
+ * The same request, when the envelope's `meta` matters too.
+ *
+ * The credit list sends per-status counts alongside the rows so the filter
+ * tabs can show numbers without a second round trip, and `request` above
+ * throws `meta` away. Rather than change its signature everywhere, this
+ * sits beside it.
+ */
+async function requestWithMeta<T, M>(
+  path: string,
+  options: RequestInit = {}
+): Promise<{ data: T; meta: M }> {
+  const token = getToken();
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && path !== '/auth/login') {
+      clearToken();
+      if (typeof window !== 'undefined') window.location.replace('/admin/login');
+    }
+    throw new ApiError(res.status, json.message || `Алдаа (${res.status})`);
+  }
+  return { data: json.data as T, meta: (json.meta || {}) as M };
+}
+
 export interface LoginResult {
   token: string;
   user: { id: string; email: string; role: string };
@@ -92,7 +126,9 @@ export const adminApi = {
       body: JSON.stringify({ status }),
     }),
 
-  getSettings: () => request<Settings>('/settings'),
+  // /settings/full, not /settings: the public endpoint strips the credit
+  // policy down to `enabled`, and the admin screen needs the rest of it.
+  getSettings: () => request<Settings>('/settings/full'),
   updateSettings: (data: Partial<Settings>) =>
     request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
 
@@ -100,6 +136,24 @@ export const adminApi = {
   setLeadStatus: (id: string, status: 'new' | 'contacted') =>
     request<Lead>(`/leads/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   deleteLead: (id: string) => request<unknown>(`/leads/${id}`, { method: 'DELETE' }),
+
+  // --- credit pre-qualification ---
+  listCreditApplications: (status?: CreditStatus) =>
+    requestWithMeta<CreditApplication[], { counts: Record<string, number>; total: number }>(
+      `/credit/applications${status ? `?status=${status}` : ''}`
+    ),
+  getCreditApplication: (id: string) =>
+    request<CreditApplication>(`/credit/applications/${id}`),
+  updateCreditApplication: (
+    id: string,
+    patch: { status?: CreditStatus; internalNote?: string }
+  ) =>
+    request<CreditApplication>(`/credit/applications/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteCreditApplication: (id: string) =>
+    request<unknown>(`/credit/applications/${id}`, { method: 'DELETE' }),
 
   /** Public-site traffic for the dashboard. */
   getTraffic: (window: TrafficWindow) =>

@@ -1,0 +1,194 @@
+const crypto = require('crypto');
+const cloudinary = require('../config/cloudinary');
+const ApiError = require('../utils/ApiError');
+
+/**
+ * Bank statements and credit-score reports, kept out of everything else.
+ *
+ * Two things shape this file. The first is that these documents must not be
+ * readable by anyone holding a URL, so they are uploaded as Cloudinary
+ * `authenticated` resources in a folder of their own and never given a
+ * plain delivery URL — the economist gets a link that is signed and expires.
+ *
+ * The second is that the API runs as a serverless function, and a request
+ * body there is capped at about 4.5 MB. Six months of statements is often
+ * more than that, so the bytes cannot come through here at all. The browser
+ * uploads straight to Cloudinary instead, with a signature this file mints:
+ * short-lived, and for one public_id that the server picks. That the server
+ * picks it is the point — a client that chose its own could write over
+ * somebody else's document.
+ */
+
+/** Everything lives under here, and nothing else does. */
+const FOLDER = 'victorycar/credit-docs';
+
+/** Raw for every kind. These are files to hand over, not images to serve. */
+const RESOURCE_TYPE = 'raw';
+
+/** A signature is good for this long. Long enough to pick a file, no more. */
+const SIGNATURE_TTL_SECONDS = 10 * 60;
+
+/** How long an economist's download link lives. */
+const DOWNLOAD_TTL_SECONDS = 10 * 60;
+
+/** Per file. Checked here after the upload, against what Cloudinary stored. */
+const MAX_BYTES = 15 * 1024 * 1024;
+
+/** What a statement or a score report may be. */
+const ALLOWED_FORMATS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic']);
+
+const KINDS = new Set(['statement', 'score']);
+
+/**
+ * A public_id nobody can guess and nobody else can collide with.
+ *
+ * The month in the path is for the retention sweep and for a human reading
+ * the Cloudinary console; it is not a secret and is not relied on for one.
+ * The 24 random bytes are what make the id unguessable.
+ */
+const mintPublicId = (kind) => {
+  const now = new Date();
+  const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `${FOLDER}/${month}/${kind}-${crypto.randomBytes(24).toString('hex')}`;
+};
+
+/** True when an id is one this file could have minted. */
+const inOurFolder = (publicId) =>
+  typeof publicId === 'string' &&
+  publicId.startsWith(`${FOLDER}/`) &&
+  !publicId.includes('..');
+
+/**
+ * POST /api/credit/upload-signature   (public, rate-limited)
+ *
+ * Hands back everything the browser needs to upload one file directly, and
+ * nothing it could use for anything else: the signature covers exactly this
+ * public_id, as an authenticated resource, for the next ten minutes.
+ */
+const createUploadSignature = async (req, res, next) => {
+  try {
+    const kind = String(req.body?.kind || '');
+    if (!KINDS.has(kind)) throw new ApiError(400, 'Баримтын төрөл буруу байна');
+
+    const secret = process.env.CLOUDINARY_API_SECRET;
+    const apiKey = process.env.CLOUDINARY_API_KEY;
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    if (!secret || !apiKey || !cloudName) {
+      throw new ApiError(503, 'Файл хүлээн авах тохиргоо дутуу байна');
+    }
+
+    const timestamp = Math.round(Date.now() / 1000);
+    const publicId = mintPublicId(kind);
+
+    // Only these three are signed, so only these three may be sent. Adding
+    // a parameter at the browser would break the signature, which is what
+    // we want: the upload is this upload or it is nothing.
+    const params = { public_id: publicId, timestamp, type: 'authenticated' };
+    const signature = cloudinary.utils.api_sign_request(params, secret);
+
+    res.json({
+      success: true,
+      data: {
+        cloudName,
+        apiKey,
+        resourceType: RESOURCE_TYPE,
+        publicId,
+        timestamp,
+        type: 'authenticated',
+        signature,
+        expiresIn: SIGNATURE_TTL_SECONDS,
+        maxBytes: MAX_BYTES,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Confirms a document the browser says it uploaded, and reports what is
+ * actually in Cloudinary rather than what the client claimed.
+ *
+ * Returns null when there is nothing there, the id is outside our folder,
+ * the format is not one we accept, or the file is over the cap — and in the
+ * last two cases deletes it on the way out, because a file we will not use
+ * is a file we should not be holding.
+ */
+const confirmDocument = async ({ publicId, kind, bank, originalName }) => {
+  if (!inOurFolder(publicId) || !KINDS.has(kind)) return null;
+
+  let resource;
+  try {
+    resource = await cloudinary.api.resource(publicId, {
+      resource_type: RESOURCE_TYPE,
+      type: 'authenticated',
+    });
+  } catch {
+    return null; // never uploaded, or already gone
+  }
+
+  const format = String(resource.format || '')
+    .toLowerCase()
+    .replace(/^\./, '');
+  const bytes = Number(resource.bytes) || 0;
+
+  if (!ALLOWED_FORMATS.has(format) || bytes <= 0 || bytes > MAX_BYTES) {
+    await destroyDocument(publicId);
+    return null;
+  }
+
+  return {
+    kind,
+    bank: String(bank || '').slice(0, 40),
+    publicId,
+    resourceType: RESOURCE_TYPE,
+    format,
+    bytes,
+    // Kept for the economist, who needs to know which file is which, and
+    // trimmed because a file name is user input like any other.
+    originalName: String(originalName || '')
+      .replace(/[\r\n]/g, ' ')
+      .slice(0, 120),
+    uploadedAt: new Date(),
+  };
+};
+
+/**
+ * A link to one document that stops working shortly. Minted per view, never
+ * stored: a link that lives in the database is a link that outlives the
+ * reason somebody was given it.
+ */
+const downloadUrl = (doc) => {
+  const expiresAt = Math.round(Date.now() / 1000) + DOWNLOAD_TTL_SECONDS;
+  return cloudinary.utils.private_download_url(doc.publicId, doc.format, {
+    resource_type: doc.resourceType || RESOURCE_TYPE,
+    type: 'authenticated',
+    expires_at: expiresAt,
+  });
+};
+
+/** Removes one document. Used by the retention sweep and by confirm above. */
+const destroyDocument = async (publicId) => {
+  if (!inOurFolder(publicId)) return false;
+  try {
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: RESOURCE_TYPE,
+      type: 'authenticated',
+      invalidate: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+module.exports = {
+  createUploadSignature,
+  confirmDocument,
+  downloadUrl,
+  destroyDocument,
+  FOLDER,
+  MAX_BYTES,
+  ALLOWED_FORMATS,
+  DOWNLOAD_TTL_SECONDS,
+};

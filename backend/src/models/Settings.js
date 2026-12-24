@@ -38,6 +38,47 @@ const settingsSchema = new mongoose.Schema(
       monthlyInterestRate: { type: Number, default: 2.8 }, // % per month
       termOptions: { type: [Number], default: [12, 24, 36] }, // months
     },
+    /**
+     * The terms the online credit check works to. Separate from `loan`
+     * above, which only drives the public calculator: that one advertises,
+     * this one decides what a person is told about their own money.
+     *
+     * Every number starts null and the feature starts off. That is the
+     * point of them, not an oversight — a down payment computed from a
+     * guessed debt-to-income limit is a number the showroom would have to
+     * walk back in person. Until somebody sets these, every application
+     * goes straight to the economist, which is where they all went before
+     * this existed, so nothing is lost by the feature being unconfigured.
+     */
+    creditPolicy: {
+      enabled: { type: Boolean, default: false },
+      /** Share of income that may go to loan payments. 0.45 = 45%. */
+      dtiLimit: { type: Number, default: null },
+      /** Monthly interest used for the assessment, in percent. */
+      monthlyRatePercent: { type: Number, default: null },
+      /** Term the assessment is run over, in months. */
+      termMonths: { type: Number, default: null },
+      /** Nobody is quoted above this. Past it, the economist takes over. */
+      maxDownPercent: { type: Number, default: null },
+      /**
+       * Credit score bands, each with the least it may be bought with.
+       * Read top down by minScore; a score below every band gets no
+       * automatic answer at all.
+       */
+      scoreTiers: {
+        type: [
+          {
+            minScore: Number,
+            label: String,
+            minDownPercent: Number,
+            _id: false,
+          },
+        ],
+        default: [],
+      },
+      /** Days a bank statement is kept before the sweep deletes it. */
+      documentRetentionDays: { type: Number, default: null },
+    },
     // Image processing — applied to vehicle photos at upload time (baked in).
     // Changing these only affects images uploaded afterwards.
     images: {

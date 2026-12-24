@@ -1,0 +1,88 @@
+import { AnalysisState, CreditStatus, Employment } from '@/types';
+import { t } from '@/lib/labels';
+
+/**
+ * Shared vocabulary for the credit screens.
+ *
+ * Both admin pages render the same seven statuses, and having them resolve
+ * the labels and colours from one place is what stops the list and the
+ * detail page quietly disagreeing about what "хуралд орсон" looks like.
+ */
+
+export const CREDIT_STATUSES: CreditStatus[] = [
+  'new',
+  'reviewing',
+  'needs_documents',
+  'in_committee',
+  'approved',
+  'declined',
+  'contracted',
+];
+
+export const creditStatusLabel = (status: CreditStatus): string =>
+  ({
+    new: t.admin.credit.statusNew,
+    reviewing: t.admin.credit.statusReviewing,
+    needs_documents: t.admin.credit.statusNeedsDocuments,
+    in_committee: t.admin.credit.statusInCommittee,
+    approved: t.admin.credit.statusApproved,
+    declined: t.admin.credit.statusDeclined,
+    contracted: t.admin.credit.statusContracted,
+  })[status] ?? status;
+
+/**
+ * Tailwind classes per status. Approved and contracted are the only green
+ * ones, declined the only red: an economist scanning the list should be
+ * able to find a decision without reading.
+ */
+export const creditStatusClass = (status: CreditStatus): string =>
+  ({
+    new: 'bg-brand-soft text-brand-ink',
+    reviewing: 'bg-blue-100 text-blue-800',
+    needs_documents: 'bg-amber-100 text-amber-800',
+    in_committee: 'bg-violet-100 text-violet-800',
+    approved: 'bg-emerald-100 text-emerald-800',
+    declined: 'bg-red-100 text-red-800',
+    contracted: 'bg-emerald-600 text-white',
+  })[status] ?? 'bg-gray-100 text-gray-700';
+
+export const analysisLabel = (state: AnalysisState): string =>
+  ({
+    pending: t.admin.credit.analysisPending,
+    running: t.admin.credit.analysisRunning,
+    done: t.admin.credit.analysisDone,
+    failed: t.admin.credit.analysisFailed,
+    manual: t.admin.credit.analysisManual,
+  })[state] ?? state;
+
+export const employmentLabel = (employment: Employment): string =>
+  ({
+    salaried: t.credit.employmentSalaried,
+    public: t.credit.employmentPublic,
+    business: t.credit.employmentBusiness,
+    freelance: t.credit.employmentFreelance,
+    pension: t.credit.employmentPension,
+    other: t.credit.employmentOther,
+  })[employment] ?? employment;
+
+/** Tugrik, grouped, no decimals. Amounts here are always whole. */
+export const money = (n: number): string =>
+  `${Math.round(n || 0)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}₮`;
+
+export const shortDate = (iso?: string | null): string => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(
+    d.getHours()
+  )}:${p(d.getMinutes())}`;
+};
+
+export const fileSize = (bytes: number): string => {
+  if (!bytes) return '';
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+};

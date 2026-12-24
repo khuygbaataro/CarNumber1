@@ -1,7 +1,97 @@
 const Settings = require('../models/Settings');
 
+/**
+ * A number, or null when the field was cleared.
+ *
+ * Clearing has to reach the database here. Everywhere else in this file an
+ * empty value means "no change", but the credit policy is the one place
+ * where an unset number is a decision — it is what stops the site quoting
+ * anybody — so '' and null are written through rather than skipped.
+ */
+const numberOrNull = (value, { min = 0, max = Infinity } = {}) => {
+  if (value === null || value === '' || value === undefined) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+};
+
+/** Validates and flattens the credit policy into dot-notation $set keys. */
+const applyCreditPolicy = (policy, $set) => {
+  if (policy.enabled !== undefined) {
+    $set['creditPolicy.enabled'] = Boolean(policy.enabled);
+  }
+  if (policy.dtiLimit !== undefined) {
+    // A share, not a percentage: 0.45, never 45. Anything at or above 1
+    // would hand a buyer's whole wage to the instalment.
+    $set['creditPolicy.dtiLimit'] = numberOrNull(policy.dtiLimit, { min: 0.01, max: 0.99 });
+  }
+  if (policy.monthlyRatePercent !== undefined) {
+    $set['creditPolicy.monthlyRatePercent'] = numberOrNull(policy.monthlyRatePercent, {
+      min: 0,
+      max: 20,
+    });
+  }
+  if (policy.termMonths !== undefined) {
+    $set['creditPolicy.termMonths'] = numberOrNull(policy.termMonths, { min: 1, max: 120 });
+  }
+  if (policy.maxDownPercent !== undefined) {
+    $set['creditPolicy.maxDownPercent'] = numberOrNull(policy.maxDownPercent, {
+      min: 0,
+      max: 100,
+    });
+  }
+  if (policy.documentRetentionDays !== undefined) {
+    $set['creditPolicy.documentRetentionDays'] = numberOrNull(policy.documentRetentionDays, {
+      min: 1,
+      max: 3650,
+    });
+  }
+  if (Array.isArray(policy.scoreTiers)) {
+    // Sorted high to low so the lookup is a find() rather than a scan, and
+    // so the admin screen always shows them in the order they are read.
+    $set['creditPolicy.scoreTiers'] = policy.scoreTiers
+      .map((tier) => ({
+        minScore: Number(tier?.minScore),
+        label: String(tier?.label || '').slice(0, 60),
+        minDownPercent: Number(tier?.minDownPercent),
+      }))
+      .filter(
+        (tier) =>
+          Number.isFinite(tier.minScore) &&
+          Number.isFinite(tier.minDownPercent) &&
+          tier.minDownPercent >= 0 &&
+          tier.minDownPercent <= 100
+      )
+      .sort((a, b) => b.minScore - a.minScore)
+      .slice(0, 12);
+  }
+};
+
+/**
+ * What the public site is allowed to know about the credit policy: whether
+ * the button is on. The limits, the rate and the score bands stay inside.
+ *
+ * Not for secrecy's sake — the showroom will tell anyone its rates. It is
+ * that a form which publishes the threshold it checks against is a form
+ * people fill in backwards, and the figure that gets typed in then is not
+ * the one the statement will show.
+ */
+const publicPolicy = (policy) => ({ enabled: Boolean(policy?.enabled) });
+
 // GET /api/settings  (public — drives header, footer, contact, banner, loan)
 const getSettings = async (req, res, next) => {
+  try {
+    const settings = await Settings.getSingleton();
+    const data = settings.toObject();
+    data.creditPolicy = publicPolicy(data.creditPolicy);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/settings/full  (admin) — the same document, nothing held back.
+const getSettingsFull = async (req, res, next) => {
   try {
     const settings = await Settings.getSingleton();
     res.json({ success: true, data: settings });
@@ -29,6 +119,7 @@ const updateSettings = async (req, res, next) => {
       testimonials,
       partners,
       images,
+      creditPolicy,
     } = req.body;
     const $set = {};
 
@@ -87,6 +178,8 @@ const updateSettings = async (req, res, next) => {
       }
     }
 
+    if (creditPolicy) applyCreditPolicy(creditPolicy, $set);
+
     if (images) {
       if (images.maxWidth !== undefined) {
         const w = Number(images.maxWidth);
@@ -138,4 +231,4 @@ const updateSettings = async (req, res, next) => {
   }
 };
 
-module.exports = { getSettings, updateSettings };
+module.exports = { getSettings, getSettingsFull, updateSettings };

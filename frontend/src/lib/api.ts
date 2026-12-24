@@ -1,5 +1,6 @@
 import {
   Settings,
+  UploadSignature,
   Vehicle,
   VehicleListResponse,
   VehicleQuery,
@@ -37,6 +38,9 @@ export const DEFAULT_SETTINGS: Settings = {
   postPerks: [],
   testimonials: [],
   partners: [],
+  // Off until the showroom fills in the policy. The public API never sends
+  // more of this block than `enabled`, so there is nothing else to default.
+  creditPolicy: { enabled: false },
   images: {
     maxWidth: 1600,
     watermark: {
@@ -172,4 +176,105 @@ export async function getVehiclesSafe(
       pagination: { total: 0, page: 1, limit: 12, pages: 1 },
     };
   }
+}
+
+// --- Credit pre-qualification (public side) ---
+
+export interface CreditDocumentRef {
+  kind: 'statement' | 'score';
+  publicId: string;
+  bank?: string;
+  originalName?: string;
+}
+
+export interface CreditApplicationPayload {
+  vehicleId: string;
+  name: string;
+  phone: string;
+  consent: { given: boolean; text: string };
+  wantsZeroDown: boolean;
+  employment: string;
+  tenureMonths: number;
+  monthlyIncome: number;
+  monthlyDebt: number;
+  termMonths: number;
+  creditScore: number | null;
+  documents: CreditDocumentRef[];
+}
+
+/**
+ * Asks the API for permission to put one file in Cloudinary.
+ *
+ * The signature is for one public_id that the server chose, so there is
+ * nothing here the browser could point somewhere else.
+ */
+export async function getUploadSignature(
+  kind: 'statement' | 'score'
+): Promise<UploadSignature> {
+  const res = await fetch(`${API_URL}/credit/upload-signature`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Файл илгээхэд алдаа гарлаа');
+  return json.data as UploadSignature;
+}
+
+/**
+ * Uploads one file straight to Cloudinary with that signature.
+ *
+ * It does not pass through our API at all, which is the point: the API runs
+ * as a serverless function with a request body capped near 4.5 MB, and six
+ * months of statements is often more than that. `onProgress` exists because
+ * a statement on a phone connection takes long enough that a bar is the
+ * difference between waiting and giving up.
+ */
+export function uploadCreditFile(
+  sig: UploadSignature,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    // Exactly the signed parameters, in any order, and nothing besides.
+    // One extra field here and Cloudinary rejects the whole upload.
+    form.append('file', file);
+    form.append('api_key', sig.apiKey);
+    form.append('timestamp', String(sig.timestamp));
+    form.append('public_id', sig.publicId);
+    form.append('type', sig.type);
+    form.append('signature', sig.signature);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      'POST',
+      `https://api.cloudinary.com/v1_1/${sig.cloudName}/${sig.resourceType}/upload`
+    );
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error('Файл байршуулж чадсангүй'));
+    };
+    xhr.onerror = () => reject(new Error('Сүлжээний алдаа'));
+    xhr.send(form);
+  });
+}
+
+/** Submits the application. Comes back with a reference number, nothing else. */
+export async function createCreditApplication(
+  payload: CreditApplicationPayload
+): Promise<{ reference: string; id: string }> {
+  const res = await fetch(`${API_URL}/credit/applications`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Илгээхэд алдаа гарлаа');
+  return json.data as { reference: string; id: string };
 }

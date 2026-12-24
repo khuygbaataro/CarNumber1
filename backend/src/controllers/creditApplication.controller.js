@@ -1,0 +1,325 @@
+const crypto = require('crypto');
+const CreditApplication = require('../models/CreditApplication');
+const { EMPLOYMENT, STATUS } = require('../models/CreditApplication');
+const Vehicle = require('../models/Vehicle');
+const Settings = require('../models/Settings');
+const ApiError = require('../utils/ApiError');
+const {
+  confirmDocument,
+  downloadUrl,
+  destroyDocument,
+  DOWNLOAD_TTL_SECONDS,
+} = require('./creditDocument.controller');
+
+/**
+ * Taking in a credit pre-qualification request, and showing it to the one
+ * person in the office who is allowed to read it.
+ *
+ * The rule this file is built around: nothing here tells a customer
+ * anything about their application. The reply to a submission is a
+ * reference number and a sentence saying somebody will ring. Whatever the
+ * assessment later works out is for the economist, who decides what to say
+ * and says it on the phone. A website that tells people it has declined
+ * them is a website that has got it wrong in public.
+ */
+
+/** A number the customer can read down the phone. Not a secret, not an id. */
+const mintReference = () => {
+  // Digits only, and short: this gets said aloud and written on paper.
+  const n = crypto.randomInt(0, 1000000);
+  return `VC-${String(n).padStart(6, '0')}`;
+};
+
+/** Tugrik, as a whole number, or 0. Strips the spaces people type in. */
+const toAmount = (value) => {
+  const n = Number(String(value ?? '').replace(/[\s,]/g, ''));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.round(n);
+};
+
+/**
+ * POST /api/credit/applications   (public, rate-limited)
+ *
+ * Everything that matters is re-established here rather than trusted: the
+ * car and its price come out of the database by id, the documents are
+ * checked against Cloudinary, and whether an assessment can run at all is
+ * decided from the saved policy. The body supplies what only the applicant
+ * knows — their name, their income, their debts — and nothing else.
+ */
+const createApplication = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+
+    // --- consent, first and hard ---
+    // The spec is plain about this: without it the request does not exist.
+    // Checked before anything is read, so a refusal never results in income
+    // figures sitting in a log line on the way to a 400.
+    if (!body.consent || body.consent.given !== true) {
+      throw new ApiError(400, 'Мэдээлэл ашиглах зөвшөөрөл өгөөгүй байна');
+    }
+
+    const name = String(body.name || '').trim();
+    const phone = String(body.phone || '').trim();
+    if (name.length < 2) throw new ApiError(400, 'Нэрээ бүрэн бичнэ үү');
+    if (!/^[\d\s+()-]{6,20}$/.test(phone)) throw new ApiError(400, 'Утасны дугаар буруу байна');
+
+    // --- the car, from the database, not from the browser ---
+    const vehicle = await Vehicle.findById(String(body.vehicleId || '')).catch(() => null);
+    if (!vehicle) throw new ApiError(404, 'Машин олдсонгүй');
+    if (vehicle.status === 'sold') throw new ApiError(409, 'Энэ машин зарагдсан байна');
+
+    const settings = await Settings.getSingleton();
+    const policy = settings.creditPolicy || {};
+    if (!policy.enabled) throw new ApiError(503, 'Онлайн зээлийн судалгаа одоогоор хаалттай байна');
+
+    // --- what they told us ---
+    const employment = EMPLOYMENT.includes(body.employment) ? body.employment : 'other';
+    const declared = {
+      employment,
+      tenureMonths: Math.min(toAmount(body.tenureMonths), 1200),
+      monthlyIncome: toAmount(body.monthlyIncome),
+      monthlyDebt: toAmount(body.monthlyDebt),
+      termMonths: Math.min(toAmount(body.termMonths), 120),
+      creditScore:
+        body.creditScore === '' || body.creditScore == null
+          ? null
+          : Math.min(toAmount(body.creditScore), 1000),
+    };
+    if (declared.monthlyIncome <= 0) throw new ApiError(400, 'Сарын орлогоо бичнэ үү');
+
+    // --- the files, as Cloudinary has them rather than as claimed ---
+    const retentionDays = Number(policy.documentRetentionDays);
+    const purgeAfter = Number.isFinite(retentionDays)
+      ? new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000)
+      : null;
+
+    const submitted = Array.isArray(body.documents) ? body.documents.slice(0, 8) : [];
+    const documents = [];
+    for (const item of submitted) {
+      const doc = await confirmDocument({
+        publicId: item?.publicId,
+        kind: item?.kind,
+        bank: item?.bank,
+        originalName: item?.originalName,
+      });
+      if (doc) documents.push({ ...doc, purgeAfter });
+    }
+
+    // --- where this goes next ---
+    // An assessment needs every one of these. Missing any, the application
+    // is still accepted and still reaches the economist — it just arrives
+    // without a figure attached, which is how it arrived before any of this
+    // was built. Refusing the customer because the showroom has not filled
+    // in a settings page would be the wrong end of the stick entirely.
+    const configured =
+      Number.isFinite(Number(policy.dtiLimit)) &&
+      Number.isFinite(Number(policy.monthlyRatePercent)) &&
+      Number.isFinite(Number(policy.termMonths)) &&
+      Number.isFinite(Number(policy.maxDownPercent)) &&
+      Array.isArray(policy.scoreTiers) &&
+      policy.scoreTiers.length > 0;
+
+    const hasStatement = documents.some((d) => d.kind === 'statement');
+    const reference = mintReference();
+
+    let analysisState = 'pending';
+    let analysisNote = '';
+    if (!configured) {
+      analysisState = 'manual';
+      analysisNote = 'Зээлийн бодлого тохируулаагүй тул автомат тооцоо хийгдээгүй.';
+    } else if (!hasStatement) {
+      analysisState = 'manual';
+      analysisNote = 'Банкны хуулга хавсаргаагүй тул гараар шалгах шаардлагатай.';
+    }
+
+    const application = await CreditApplication.create({
+      applicant: { name, phone },
+      consent: {
+        given: true,
+        at: new Date(),
+        // The wording that was on screen, kept verbatim. Trimmed only for
+        // length, never rewritten.
+        text: String(body.consent.text || '').slice(0, 1000),
+      },
+      vehicle: {
+        id: String(vehicle._id),
+        name: `${vehicle.brand} ${vehicle.model} ${vehicle.year}`.trim(),
+        price: vehicle.price,
+      },
+      wantsZeroDown: Boolean(body.wantsZeroDown),
+      declared,
+      documents,
+      analysisState,
+      analysisNote,
+      status: 'new',
+      history: [
+        {
+          by: 'system',
+          action: 'created',
+          detail: `${reference} · ${documents.length} баримт`,
+        },
+      ],
+      internalNote: reference,
+    });
+
+    // The whole of the reply. No figures, no assessment, no echo of what
+    // was sent — a browser that shows the applicant their own income back
+    // is a browser extension away from showing it to somebody else.
+    res.status(201).json({
+      success: true,
+      data: { reference, id: String(application._id) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/credit/applications   (admin)
+ *
+ * The list, without the documents. Nobody browsing a table needs file ids
+ * in the payload, so they are not in it.
+ */
+const listApplications = async (req, res, next) => {
+  try {
+    const filter = {};
+    if (STATUS.includes(req.query.status)) filter.status = req.query.status;
+
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const page = Math.max(Number(req.query.page) || 1, 1);
+
+    const [items, total, counts] = await Promise.all([
+      CreditApplication.find(filter)
+        .select('-documents -analysis')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      CreditApplication.countDocuments(filter),
+      CreditApplication.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+    ]);
+
+    res.json({
+      success: true,
+      data: items,
+      meta: {
+        total,
+        page,
+        limit,
+        counts: counts.reduce((acc, row) => ({ ...acc, [row._id]: row.n }), {}),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/credit/applications/:id   (admin)
+ *
+ * One application with everything on it, and a fresh link per document.
+ * The links are minted on this request and die with it, so reloading the
+ * page is how you get working links — there is nothing to bookmark and
+ * nothing in the database to leak.
+ */
+const getApplication = async (req, res, next) => {
+  try {
+    const application = await CreditApplication.findById(req.params.id).lean();
+    if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
+
+    const documents = (application.documents || []).map((doc) => ({
+      kind: doc.kind,
+      bank: doc.bank,
+      format: doc.format,
+      bytes: doc.bytes,
+      originalName: doc.originalName,
+      uploadedAt: doc.uploadedAt,
+      purgeAfter: doc.purgeAfter,
+      url: downloadUrl(doc),
+    }));
+
+    res.json({
+      success: true,
+      data: { ...application, documents, linkTtlSeconds: DOWNLOAD_TTL_SECONDS },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/credit/applications/:id   (admin)
+ *
+ * Status and the economist's note. Every change writes a history line with
+ * who made it — the spec asks for that, and it is also the only way to
+ * answer later what the showroom knew and when.
+ */
+const updateApplication = async (req, res, next) => {
+  try {
+    const application = await CreditApplication.findById(req.params.id);
+    if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
+
+    const actor = {
+      by: String(req.user?._id || 'unknown'),
+      byEmail: String(req.user?.email || ''),
+    };
+    const entries = [];
+
+    if (req.body?.status !== undefined) {
+      if (!STATUS.includes(req.body.status)) throw new ApiError(400, 'Төлөв буруу байна');
+      if (req.body.status !== application.status) {
+        entries.push({
+          ...actor,
+          action: 'status',
+          detail: `${application.status} → ${req.body.status}`,
+        });
+        application.status = req.body.status;
+      }
+    }
+
+    if (req.body?.internalNote !== undefined) {
+      application.internalNote = String(req.body.internalNote).slice(0, 4000);
+      // The note itself is not copied into the trail. It can hold anything
+      // the economist typed, and the trail is the part that gets exported.
+      entries.push({ ...actor, action: 'note' });
+    }
+
+    if (entries.length) application.history.push(...entries);
+    await application.save();
+
+    res.json({ success: true, data: application });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/credit/applications/:id   (admin)
+ *
+ * Takes the uploaded files with it. A record removed from Mongo while its
+ * bank statements stay in Cloudinary is the worst of both — no way to find
+ * them, and they are still there.
+ */
+const deleteApplication = async (req, res, next) => {
+  try {
+    const application = await CreditApplication.findById(req.params.id);
+    if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
+
+    for (const doc of application.documents || []) {
+      await destroyDocument(doc.publicId);
+    }
+    await application.deleteOne();
+
+    res.json({ success: true, message: 'Устгалаа' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  createApplication,
+  listApplications,
+  getApplication,
+  updateApplication,
+  deleteApplication,
+};

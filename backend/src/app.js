@@ -9,6 +9,7 @@ const settingsRoutes = require('./routes/settings.routes');
 const uploadRoutes = require('./routes/upload.routes');
 const leadRoutes = require('./routes/lead.routes');
 const statsRoutes = require('./routes/stats.routes');
+const creditRoutes = require('./routes/credit.routes');
 const { notFound, errorHandler } = require('./middleware/error.middleware');
 
 const app = express();
@@ -39,6 +40,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/leads', leadRoutes);
 app.use('/api/stats', statsRoutes);
+app.use('/api/credit', creditRoutes);
 
 // --- Errors ---
 app.use(notFound);

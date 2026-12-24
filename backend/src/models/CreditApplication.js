@@ -1,0 +1,167 @@
+const mongoose = require('mongoose');
+
+/**
+ * One customer's request to be pre-qualified for a car on credit.
+ *
+ * Deliberately NOT a Lead. A lead is a name and a phone number that a
+ * salesperson rings back; this carries income, debts and bank statements,
+ * is read by one person in the office rather than the sales floor, and has
+ * to be disposed of on a schedule. Keeping the two apart is what lets the
+ * leads list stay open on a shared screen.
+ *
+ * Nothing here is an answer to the customer. `assessment` is a draft the
+ * code produced; `status` is where a person has taken it. The two are
+ * stored apart on purpose — see status below.
+ */
+
+/** What the showroom has been told the applicant does for a living. */
+const EMPLOYMENT = [
+  'salaried', // цалинтай ажилтан
+  'public', // төрийн албан хаагч
+  'business', // өөрийн бизнес
+  'freelance', // хувиараа хөдөлмөр эрхлэгч
+  'pension', // тэтгэвэр
+  'other',
+];
+
+/**
+ * Where a person has taken the request. Only a person moves this — see
+ * the controller; there is no path that sets `approved` or `declined` from
+ * a calculation, and there is not meant to be one.
+ */
+const STATUS = [
+  'new', // шинэ
+  'reviewing', // шалгаж байна
+  'needs_documents', // нэмэлт материал хэрэгтэй
+  'in_committee', // хуралд орсон
+  'approved', // зөвшөөрсөн
+  'declined', // татгалзсан
+  'contracted', // гэрээ хийсэн
+];
+
+/**
+ * Where the machine has got to, which is a different question from where
+ * the person has. A request can sit in `reviewing` for a week while its
+ * analysis is long since `done`, and an analysis that fell over does not
+ * move the request out of `new`.
+ *
+ * `manual` is the state this reaches whenever the code declines to answer:
+ * no policy configured, no parser for the bank, a statement that would not
+ * read. It is not an error — it is the request going to a human, which is
+ * where it would have gone anyway before any of this existed.
+ */
+const ANALYSIS = ['pending', 'running', 'done', 'failed', 'manual'];
+
+/**
+ * A file the applicant uploaded, by reference only.
+ *
+ * `publicId` is a Cloudinary id under an authenticated, non-public folder.
+ * There is no URL field and there should never be one: a URL in a document
+ * is a URL in a database export, in a log line, and in whatever a browser
+ * extension decides to do with the page. Links are minted on demand, for
+ * minutes at a time, by the admin endpoint.
+ */
+const documentSchema = new mongoose.Schema(
+  {
+    kind: { type: String, enum: ['statement', 'score'], required: true },
+    /** Which bank the statement is from, when the applicant said. */
+    bank: { type: String, default: '' },
+    publicId: { type: String, required: true },
+    resourceType: { type: String, default: 'raw' },
+    format: { type: String, default: '' },
+    bytes: { type: Number, default: 0 },
+    /** For the economist's eyes only — what the file was called. */
+    originalName: { type: String, default: '' },
+    uploadedAt: { type: Date, default: Date.now },
+    /** When the retention sweep may delete it. Null until policy is set. */
+    purgeAfter: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
+/** One line of the audit trail. Append-only; nothing edits these. */
+const historySchema = new mongoose.Schema(
+  {
+    at: { type: Date, default: Date.now },
+    /** The admin user's id, or 'system' for what the code did itself. */
+    by: { type: String, default: 'system' },
+    byEmail: { type: String, default: '' },
+    action: { type: String, default: '' },
+    detail: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
+const creditApplicationSchema = new mongoose.Schema(
+  {
+    // --- who ---
+    applicant: {
+      name: { type: String, required: true, trim: true },
+      phone: { type: String, required: true, trim: true },
+    },
+
+    /**
+     * Consent, with the wording that was on screen when they gave it.
+     *
+     * Storing the text rather than a version number means a question six
+     * months from now about what somebody agreed to is answered by reading
+     * the record, not by checking out the repository at the right commit.
+     */
+    consent: {
+      given: { type: Boolean, required: true },
+      at: { type: Date, default: Date.now },
+      text: { type: String, default: '' },
+    },
+
+    // --- which car ---
+    // A snapshot, because the price moves and the car gets sold. What the
+    // assessment was run against has to stay readable afterwards.
+    vehicle: {
+      id: { type: String, default: '', index: true },
+      name: { type: String, default: '' },
+      price: { type: Number, default: 0 },
+    },
+    /** They ticked "урьдчилгаагүй авах" on the car page. A wish, not a term. */
+    wantsZeroDown: { type: Boolean, default: false },
+
+    // --- what they told us (step 2) ---
+    declared: {
+      employment: { type: String, enum: EMPLOYMENT, default: 'other' },
+      tenureMonths: { type: Number, default: 0, min: 0 },
+      /** Net, per month, in tugrik. */
+      monthlyIncome: { type: Number, default: 0, min: 0 },
+      /** Everything they already pay monthly on other loans. */
+      monthlyDebt: { type: Number, default: 0, min: 0 },
+      /** The term they asked for. What the maths uses is settled in the policy. */
+      termMonths: { type: Number, default: 0, min: 0 },
+      /** Their own reading of their credit score. Checked against the file. */
+      creditScore: { type: Number, default: null },
+    },
+
+    // --- what they sent (step 3) ---
+    documents: { type: [documentSchema], default: [] },
+
+    // --- what the machine made of it (phases 3 and 4 fill these) ---
+    analysisState: { type: String, enum: ANALYSIS, default: 'pending', index: true },
+    /** Why it went to a human, when it did. Shown to the economist. */
+    analysisNote: { type: String, default: '' },
+    analysis: { type: mongoose.Schema.Types.Mixed, default: null },
+    assessment: { type: mongoose.Schema.Types.Mixed, default: null },
+    /** Things the economist should look at before trusting the figures. */
+    warnings: { type: [String], default: [] },
+
+    // --- where a person has taken it ---
+    status: { type: String, enum: STATUS, default: 'new', index: true },
+    /** The economist's own notes. Never shown to the applicant. */
+    internalNote: { type: String, default: '' },
+    history: { type: [historySchema], default: [] },
+  },
+  { timestamps: true }
+);
+
+creditApplicationSchema.index({ createdAt: -1 });
+
+module.exports = mongoose.model('CreditApplication', creditApplicationSchema);
+module.exports.EMPLOYMENT = EMPLOYMENT;
+module.exports.STATUS = STATUS;
+module.exports.ANALYSIS = ANALYSIS;

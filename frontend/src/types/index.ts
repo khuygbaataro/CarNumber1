@@ -122,6 +122,7 @@ export interface Settings {
   testimonials: Testimonial[];
   partners: string[];
   images: ImagesConfig;
+  creditPolicy: CreditPolicy;
 }
 
 export interface VehicleFormData {
@@ -168,4 +169,110 @@ export interface VehicleQuery {
   sort?: string;
   page?: string;
   limit?: string;
+}
+
+/**
+ * The terms the online credit check works to.
+ *
+ * Every number is nullable and starts null. The public site is only ever
+ * served `enabled` — the rest of it is stripped by the API, so on a public
+ * page the other fields are always undefined and there is nothing to read.
+ */
+export interface CreditPolicy {
+  enabled: boolean;
+  dtiLimit?: number | null;
+  monthlyRatePercent?: number | null;
+  termMonths?: number | null;
+  maxDownPercent?: number | null;
+  scoreTiers?: ScoreTier[];
+  documentRetentionDays?: number | null;
+}
+
+export interface ScoreTier {
+  minScore: number;
+  label: string;
+  minDownPercent: number;
+}
+
+export type Employment =
+  | 'salaried'
+  | 'public'
+  | 'business'
+  | 'freelance'
+  | 'pension'
+  | 'other';
+
+export type CreditStatus =
+  | 'new'
+  | 'reviewing'
+  | 'needs_documents'
+  | 'in_committee'
+  | 'approved'
+  | 'declined'
+  | 'contracted';
+
+/** Where the machine got to, which is not where the person got to. */
+export type AnalysisState = 'pending' | 'running' | 'done' | 'failed' | 'manual';
+
+export interface CreditDocument {
+  kind: 'statement' | 'score';
+  bank?: string;
+  format: string;
+  bytes: number;
+  originalName: string;
+  uploadedAt: string;
+  purgeAfter?: string | null;
+  /** Signed, and short-lived. Minted per request; never stored. */
+  url?: string;
+}
+
+export interface CreditHistoryEntry {
+  at: string;
+  by: string;
+  byEmail: string;
+  action: string;
+  detail: string;
+}
+
+export interface CreditApplication {
+  _id: string;
+  applicant: { name: string; phone: string };
+  consent: { given: boolean; at: string; text: string };
+  vehicle: { id: string; name: string; price: number };
+  wantsZeroDown: boolean;
+  declared: {
+    employment: Employment;
+    tenureMonths: number;
+    monthlyIncome: number;
+    monthlyDebt: number;
+    termMonths: number;
+    creditScore: number | null;
+  };
+  /** Absent from the list endpoint, which does not send them. */
+  documents?: CreditDocument[];
+  analysisState: AnalysisState;
+  analysisNote: string;
+  analysis?: unknown;
+  assessment?: unknown;
+  warnings: string[];
+  status: CreditStatus;
+  internalNote: string;
+  history: CreditHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+  /** Only on the detail endpoint: how long its document links last. */
+  linkTtlSeconds?: number;
+}
+
+/** What the browser needs to put one file in Cloudinary and nothing more. */
+export interface UploadSignature {
+  cloudName: string;
+  apiKey: string;
+  resourceType: string;
+  publicId: string;
+  timestamp: number;
+  type: string;
+  signature: string;
+  expiresIn: number;
+  maxBytes: number;
 }

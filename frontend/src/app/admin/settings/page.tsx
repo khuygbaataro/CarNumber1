@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { adminApi } from '@/lib/adminApi';
-import { Settings } from '@/types';
+import { CreditPolicy, ScoreTier, Settings } from '@/types';
 import { DEFAULT_SETTINGS } from '@/lib/api';
 import { t } from '@/lib/labels';
 import { INTEREST_BANDS } from '@/lib/loan';
@@ -94,6 +94,7 @@ export default function AdminSettingsPage() {
           ...DEFAULT_SETTINGS,
           ...data,
           loan: data.loan ?? DEFAULT_SETTINGS.loan,
+          creditPolicy: { ...DEFAULT_SETTINGS.creditPolicy, ...data.creditPolicy },
           images: {
             ...DEFAULT_SETTINGS.images,
             ...data.images,
@@ -134,6 +135,7 @@ export default function AdminSettingsPage() {
         ...DEFAULT_SETTINGS,
         ...updated,
         loan: updated.loan ?? DEFAULT_SETTINGS.loan,
+        creditPolicy: { ...DEFAULT_SETTINGS.creditPolicy, ...updated.creditPolicy },
         images: {
           ...DEFAULT_SETTINGS.images,
           ...updated.images,
@@ -172,6 +174,56 @@ export default function AdminSettingsPage() {
       ...f,
       testimonials: f.testimonials.filter((_, idx) => idx !== i),
     }));
+
+  /** Merges one change into the policy block. */
+  const setPolicy = (patch: Partial<CreditPolicy>) =>
+    setForm((f) => ({ ...f, creditPolicy: { ...f.creditPolicy, ...patch } }));
+
+  const setTier = (index: number, patch: Partial<ScoreTier>) =>
+    setForm((f) => ({
+      ...f,
+      creditPolicy: {
+        ...f.creditPolicy,
+        scoreTiers: (f.creditPolicy.scoreTiers ?? []).map((tier, i) =>
+          i === index ? { ...tier, ...patch } : tier
+        ),
+      },
+    }));
+
+  const addTier = () =>
+    setForm((f) => ({
+      ...f,
+      creditPolicy: {
+        ...f.creditPolicy,
+        scoreTiers: [
+          ...(f.creditPolicy.scoreTiers ?? []),
+          { minScore: 0, label: '', minDownPercent: 0 },
+        ],
+      },
+    }));
+
+  const removeTier = (index: number) =>
+    setForm((f) => ({
+      ...f,
+      creditPolicy: {
+        ...f.creditPolicy,
+        scoreTiers: (f.creditPolicy.scoreTiers ?? []).filter((_, i) => i !== index),
+      },
+    }));
+
+  // The same five conditions the API checks before it will run an
+  // assessment. Kept in step with backend/src/controllers/
+  // creditApplication.controller.js — if one side gains a field so does the
+  // other, or this badge starts lying.
+  const p = form.creditPolicy;
+  const policyComplete = Boolean(
+    p &&
+      p.dtiLimit != null &&
+      p.monthlyRatePercent != null &&
+      p.termMonths != null &&
+      p.maxDownPercent != null &&
+      (p.scoreTiers?.length ?? 0) > 0
+  );
 
   if (loading) return <p className="text-gray-500">{t.common.loading}</p>;
 
@@ -396,6 +448,162 @@ export default function AdminSettingsPage() {
         </div>
       </Card>
 
+      <Card title={t.admin.creditPolicy.title}>
+        <p className="mb-4 text-xs leading-relaxed text-gray-500">
+          {t.admin.creditPolicy.intro}
+        </p>
+
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-brand-soft bg-brand-tint p-4">
+          <input
+            type="checkbox"
+            checked={Boolean(form.creditPolicy?.enabled)}
+            onChange={(e) => setPolicy({ enabled: e.target.checked })}
+            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-line text-brand focus:ring-2 focus:ring-brand/30"
+          />
+          <span>
+            <span className="block text-sm font-bold text-ink">
+              {t.admin.creditPolicy.enabled}
+            </span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-gray-600">
+              {t.admin.creditPolicy.enabledHint}
+            </span>
+          </span>
+        </label>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* dtiLimit is stored as a share (0.45) and typed as a percentage,
+              because a showroom talks in percentages and a decimal point in
+              this box is the typo that quietly lends somebody far too much. */}
+          <PolicyNumber
+            label={t.admin.creditPolicy.dtiLimit}
+            hint={t.admin.creditPolicy.dtiLimitHint}
+            value={
+              form.creditPolicy?.dtiLimit == null
+                ? ''
+                : String(Math.round(form.creditPolicy.dtiLimit * 100))
+            }
+            suffix="%"
+            onChange={(v) => setPolicy({ dtiLimit: v === '' ? null : Number(v) / 100 })}
+          />
+          <PolicyNumber
+            label={t.admin.creditPolicy.monthlyRate}
+            value={
+              form.creditPolicy?.monthlyRatePercent == null
+                ? ''
+                : String(form.creditPolicy.monthlyRatePercent)
+            }
+            suffix="%"
+            step="0.1"
+            onChange={(v) => setPolicy({ monthlyRatePercent: v === '' ? null : Number(v) })}
+          />
+          <PolicyNumber
+            label={t.admin.creditPolicy.termMonths}
+            value={
+              form.creditPolicy?.termMonths == null
+                ? ''
+                : String(form.creditPolicy.termMonths)
+            }
+            onChange={(v) => setPolicy({ termMonths: v === '' ? null : Number(v) })}
+          />
+          <PolicyNumber
+            label={t.admin.creditPolicy.maxDownPercent}
+            hint={t.admin.creditPolicy.maxDownPercentHint}
+            value={
+              form.creditPolicy?.maxDownPercent == null
+                ? ''
+                : String(form.creditPolicy.maxDownPercent)
+            }
+            suffix="%"
+            onChange={(v) => setPolicy({ maxDownPercent: v === '' ? null : Number(v) })}
+          />
+          <PolicyNumber
+            label={t.admin.creditPolicy.retentionDays}
+            hint={t.admin.creditPolicy.retentionDaysHint}
+            value={
+              form.creditPolicy?.documentRetentionDays == null
+                ? ''
+                : String(form.creditPolicy.documentRetentionDays)
+            }
+            onChange={(v) =>
+              setPolicy({ documentRetentionDays: v === '' ? null : Number(v) })
+            }
+          />
+        </div>
+
+        <div className="mt-6 border-t border-gray-100 pt-4">
+          <h3 className="text-sm font-bold text-ink">{t.admin.creditPolicy.tiersTitle}</h3>
+          <p className="mt-1 text-xs leading-relaxed text-gray-500">
+            {t.admin.creditPolicy.tiersHint}
+          </p>
+
+          {(form.creditPolicy?.scoreTiers ?? []).length === 0 ? (
+            <p className="mt-3 text-sm text-gray-400">{t.admin.creditPolicy.noTiers}</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {(form.creditPolicy?.scoreTiers ?? []).map((tier, i) => (
+                <div key={i} className="grid grid-cols-12 items-end gap-2">
+                  <div className="col-span-3">
+                    <label className="label text-[11px]">
+                      {t.admin.creditPolicy.tierMinScore}
+                    </label>
+                    <input
+                      type="number"
+                      className="input"
+                      value={tier.minScore}
+                      onChange={(e) => setTier(i, { minScore: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div className="col-span-5">
+                    <label className="label text-[11px]">
+                      {t.admin.creditPolicy.tierLabel}
+                    </label>
+                    <input
+                      className="input"
+                      value={tier.label}
+                      onChange={(e) => setTier(i, { label: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <label className="label text-[11px]">
+                      {t.admin.creditPolicy.tierMinDown}
+                    </label>
+                    <input
+                      type="number"
+                      className="input"
+                      value={tier.minDownPercent}
+                      onChange={(e) => setTier(i, { minDownPercent: Number(e.target.value) })}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeTier(i)}
+                    className="col-span-1 mb-1 text-sm font-bold text-gray-400 transition hover:text-accent"
+                    aria-label={t.admin.creditPolicy.removeTier}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button type="button" onClick={addTier} className="btn-outline mt-3 text-xs">
+            + {t.admin.creditPolicy.addTier}
+          </button>
+        </div>
+
+        {/* Says out loud whether the feature will actually do anything, so
+            nobody leaves this page thinking it is on while four boxes are
+            empty and every application goes straight to the desk. */}
+        <p
+          className={`mt-5 rounded-xl p-3 text-xs font-medium ${
+            policyComplete ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+          }`}
+        >
+          {policyComplete ? t.admin.creditPolicy.complete : t.admin.creditPolicy.incomplete}
+        </p>
+      </Card>
+
       <Card title={t.admin.settings.imagesSection}>
         <p className="mb-4 text-xs text-gray-400">{t.admin.settings.imagesHint}</p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -582,6 +790,51 @@ function SingleImage({
         onChange={(e) => handleFile(e.target.files)}
       />
       {error && <p className="mt-1 text-xs text-accent">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * A policy number that can be empty.
+ *
+ * `''` is not zero here — it means nobody has set this yet, and the API
+ * writes null for it, which is what keeps the assessment switched off. A
+ * plain number input would turn a cleared box into 0, and a DTI limit of 0
+ * reads as a configured policy that approves nobody.
+ */
+function PolicyNumber({
+  label,
+  hint,
+  value,
+  suffix,
+  step,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  suffix?: string;
+  step?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <div className="relative">
+        <input
+          type="number"
+          step={step}
+          className={suffix ? 'input pr-8' : 'input'}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {suffix && (
+          <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">
+            {suffix}
+          </span>
+        )}
+      </div>
+      {hint && <p className="mt-1 text-xs text-gray-400">{hint}</p>}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import ImageGallery from '@/components/public/ImageGallery';
 import LoanCalculator from '@/components/public/LoanCalculator';
 import LeadForm from '@/components/public/LeadForm';
+import CreditCheckButton from '@/components/public/CreditCheckButton';
 import VehicleCard from '@/components/public/VehicleCard';
 import { getVehicle, getSettingsSafe, getVehiclesSafe } from '@/lib/api';
 import {
@@ -199,7 +200,15 @@ export default async function VehicleDetailPage({ params }: Props) {
               </Link>
             </div>
           ) : (
-            <ContactActions settings={settings} />
+            <>
+              <ContactActions settings={settings} />
+              {/* Only when the showroom has switched the feature on, and
+                  never on a sold car — a form that ends in "this one has
+                  gone" is worse than no form. */}
+              {settings.creditPolicy?.enabled && (
+                <CreditCheckButton vehicleId={vehicle._id} />
+              )}
+            </>
           )}
 
           {/* Cards rather than rows of a table: on a phone these four are
