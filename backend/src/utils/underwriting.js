@@ -21,6 +21,7 @@
  */
 
 const { calculateDownPayment, isPolicyComplete } = require('./downPayment');
+const { summariseBadLoans } = require('./creditors');
 
 /**
  * pending — nobody has supplied what this gate needs yet
@@ -41,24 +42,75 @@ const isNumber = (value) =>
 
 /**
  * Gate 1 — the credit information bureau.
+ *
+ * `cib.badLoans` is a list of { creditor, amount } taken off the
+ * reference. Who lent the money is the whole question: a bank decides it,
+ * a phone company does not. A creditor the list cannot place sends the
+ * file to a person rather than guessing it either way.
+ *
+ * `badLoansTelecomOnly` stays honoured as an override, because an
+ * economist who has read the reference themselves outranks a string match.
  */
 const cibGate = (cib = {}) => {
   if (!cib.pulled) {
     return step('cib', 'pending', 'Зээлийн мэдээллийн сангийн лавлагаа аваагүй байна.');
   }
-  if (!cib.hasBadLoans) {
+
+  const summary = summariseBadLoans(cib.badLoans);
+  const hasBad = cib.hasBadLoans || summary.any;
+
+  if (!hasBad) {
     return step('cib', 'pass', 'Муу ангилалтай зээл байхгүй.');
   }
+
+  // Somebody read the reference and said so. That beats the name list.
   if (cib.badLoansTelecomOnly) {
-    // The one exception the office makes, and the reason it is recorded
-    // rather than waved through: somebody has to have looked and said so.
     return step(
       'cib',
       'pass',
-      'Муу ангилалтай зээл байгаа ч зөвхөн гар утас, холбооны зээл тул үргэлжилнэ.'
+      'Муу ангилалтай зээл байгаа ч зөвхөн гар утас, холбооны зээл тул үргэлжилнэ.',
+      { creditors: summary.rows }
     );
   }
-  return step('cib', 'fail', 'Төлөгдөөгүй, хугацаа хэтэрсэн муу ангилалтай зээлтэй.');
+
+  if (summary.banks.length) {
+    const names = summary.banks.map((r) => r.creditor).join(', ');
+    return step(
+      'cib',
+      'fail',
+      `Төлөгдөөгүй, хугацаа хэтэрсэн муу ангилалтай зээлтэй: ${names}.`,
+      { creditors: summary.rows }
+    );
+  }
+
+  if (summary.unknown.length) {
+    const names = summary.unknown.map((r) => r.creditor).join(', ');
+    return step(
+      'cib',
+      'review',
+      `Танихгүй зээлдүүлэгч байна: ${names}. Банк мөн эсэхийг эдийн засагч шалгана.`,
+      { creditors: summary.rows }
+    );
+  }
+
+  if (summary.telecomOnly) {
+    return step(
+      'cib',
+      'pass',
+      'Муу ангилалтай зээл байгаа ч зөвхөн гар утас, холбооны зээл тул үргэлжилнэ.',
+      { creditors: summary.rows }
+    );
+  }
+
+  // No list to go on, and the two boxes say bad-but-not-telecom. That is
+  // an economist's own reading of the reference, not a missing answer, so
+  // it stops the file the way they said it should.
+  return step(
+    'cib',
+    'fail',
+    'Төлөгдөөгүй, хугацаа хэтэрсэн муу ангилалтай зээлтэй.',
+    { creditors: summary.rows }
+  );
 };
 
 /**
