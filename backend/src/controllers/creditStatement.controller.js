@@ -21,7 +21,7 @@ const { parseKhanStatement } = require('../utils/khanStatement');
 const { parseAnyStatement } = require('../utils/anyStatement');
 const { ask, firstJson, configured, MODEL } = require('../utils/openai');
 const { redact } = require('../utils/redact');
-const { summarise } = require('../utils/statementAnalysis');
+const { summarise, normalise, BINS } = require('../utils/statementAnalysis');
 const { downloadUrl } = require('./creditDocument.controller');
 
 /** Statements run long; this is well past the eighteen pages seen so far. */
@@ -142,7 +142,7 @@ const WHY = {
 const analyseStatements = async (req, res, next) => {
   try {
     const application = await CreditApplication.findById(req.params.id)
-      .select('documents fullName')
+      .select('documents fullName statementBins statementBinsBy statementBinsAt')
       .lean();
     if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
 
@@ -223,7 +223,9 @@ const analyseStatements = async (req, res, next) => {
     // which of the two they are looking at.
     const generic = parts.some((p) => p.parsed.generic);
 
-    const summary = summarise(merged, { holder: application.fullName || '' });
+    // What the economist has already said about these descriptions.
+    const bins = Object.fromEntries(Object.entries(application.statementBins || {}));
+    const summary = summarise(merged, { holder: application.fullName || '', bins });
     const opinion = await review(summary);
 
     res.json({
@@ -235,6 +237,9 @@ const analyseStatements = async (req, res, next) => {
         generic,
         summary,
         opinion,
+        bins,
+        binsBy: application.statementBinsBy || '',
+        binsAt: application.statementBinsAt || null,
       },
     });
   } catch (error) {
@@ -242,4 +247,46 @@ const analyseStatements = async (req, res, next) => {
   }
 };
 
-module.exports = { analyseStatements };
+/**
+ * PATCH /api/credit/applications/:id/statement/bins   (admin)
+ *
+ * The economist says what a description actually is, and the figures are
+ * worked out again from the statements with that in hand.
+ *
+ * Nothing is stored but the ruling: no totals, no rows. The sums are
+ * always recomputed from the PDFs, so a correction can never leave a
+ * figure on screen that does not follow from the documents behind it —
+ * and an old ruling that no longer matches anything in the statements
+ * simply stops applying.
+ */
+const setStatementBins = async (req, res, next) => {
+  try {
+    const bin = String(req.body?.bin || '');
+    const notes = Array.isArray(req.body?.notes) ? req.body.notes : [];
+    if (!BINS.includes(bin)) throw new ApiError(400, 'Ангилал буруу байна.');
+    if (!notes.length) throw new ApiError(400, 'Нэг ч гүйлгээ сонгоогүй байна.');
+
+    const application = await CreditApplication.findById(req.params.id).select('statementBins');
+    if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
+
+    for (const note of notes.slice(0, 200)) {
+      const key = normalise(String(note || ''));
+      if (!key) continue;
+      // "other" is the absence of a ruling, not a ruling of its own, so
+      // choosing it takes the entry away and the rules speak again.
+      if (bin === 'other') application.statementBins.delete(key);
+      else application.statementBins.set(key, bin);
+    }
+    application.statementBinsBy = req.user?.name || req.user?.email || '';
+    application.statementBinsAt = new Date();
+    await application.save();
+
+    // Read the statements again, so what comes back is the whole picture
+    // as it now stands rather than a figure patched in place.
+    return analyseStatements(req, res, next);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+module.exports = { analyseStatements, setStatementBins };

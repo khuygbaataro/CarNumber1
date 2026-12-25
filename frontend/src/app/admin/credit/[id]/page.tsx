@@ -62,6 +62,8 @@ export default function AdminCreditDetailPage({
   const [reading, setReading] = useState<StatementReading | null>(null);
   const [readingBusy, setReadingBusy] = useState(false);
   const [readingError, setReadingError] = useState('');
+  /** Descriptions the economist has ticked but not yet ruled on. */
+  const [picked, setPicked] = useState<string[]>([]);
 
   const [uw, setUw] = useState<CreditUnderwriting>(BLANK_UNDERWRITING);
 
@@ -92,6 +94,24 @@ export default function AdminCreditDetailPage({
   }, [id]);
 
   /** Reading the statements is the economist asking, so it runs on a click. */
+  /**
+   * Say what a set of descriptions really is, and take back the whole
+   * reading worked out again on that basis.
+   */
+  const rule = async (notes: string[], bin: string) => {
+    if (!notes.length) return;
+    setReadingBusy(true);
+    setReadingError('');
+    try {
+      setReading(await adminApi.setStatementBins(id, notes, bin));
+      setPicked([]);
+    } catch {
+      setReadingError(t.admin.credit.stFailed);
+    } finally {
+      setReadingBusy(false);
+    }
+  };
+
   const runReading = async () => {
     setReadingBusy(true);
     setReadingError('');
@@ -496,20 +516,91 @@ export default function AdminCreditDetailPage({
                     <div>
                       <p className="eyebrow mb-2">{t.admin.credit.stBiggest}</p>
                       <ul className="divide-y divide-gray-100 rounded-xl border border-line bg-white">
-                        {reading.summary.unexplained.map((u: { date: string; amount: number; note: string }, i: number) => (
-                          <li key={i} className="flex items-baseline justify-between gap-3 px-3 py-2">
-                            <span className="min-w-0 flex-1 truncate text-xs text-gray-600">
-                              <span className="text-gray-400">{String(u.date).slice(0, 10)}</span>{' '}
-                              {u.note || '—'}
-                            </span>
-                            <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
-                              {money(u.amount)}
-                            </span>
-                          </li>
-                        ))}
+                        {reading.summary.unexplained.map(
+                          (u: { date: string; amount: number; note: string }, i: number) => (
+                            <li key={i} className="flex items-center gap-3 px-3 py-2">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 shrink-0 rounded border-gray-300 text-brand focus:ring-brand"
+                                checked={picked.includes(u.note)}
+                                onChange={(e) =>
+                                  setPicked((p) =>
+                                    e.target.checked
+                                      ? [...p, u.note]
+                                      : p.filter((n) => n !== u.note)
+                                  )
+                                }
+                              />
+                              <span className="min-w-0 flex-1 truncate text-xs text-gray-600">
+                                <span className="text-gray-400">
+                                  {String(u.date).slice(0, 10)}
+                                </span>{' '}
+                                {u.note || '—'}
+                              </span>
+                              <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+                                {money(u.amount)}
+                              </span>
+                            </li>
+                          )
+                        )}
                       </ul>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <button
+                          type="button"
+                          className="btn-outline px-3 py-1.5 text-xs"
+                          disabled={!picked.length || readingBusy}
+                          onClick={() => void rule(picked, 'salary')}
+                        >
+                          {readingBusy
+                            ? t.admin.credit.stPinning
+                            : t.admin.credit.stPinSalary}
+                        </button>
+                        <span className="text-xs text-gray-500">
+                          {t.admin.credit.stPinHint}
+                        </span>
+                      </div>
                     </div>
                   )}
+
+                  {/* What has already been ruled on, and a way back out of
+                      it. A correction nobody can see or undo is worse than
+                      no correction. */}
+                  {!!reading.bins &&
+                    Object.values(reading.bins).some((b) => b === 'salary') && (
+                      <div>
+                        <p className="eyebrow mb-2">{t.admin.credit.stPinned}</p>
+                        <ul className="divide-y divide-gray-100 rounded-xl border border-line bg-white">
+                          {Object.entries(reading.bins)
+                            .filter(([, b]) => b === 'salary')
+                            .map(([key]) => (
+                              <li
+                                key={key}
+                                className="flex items-center justify-between gap-3 px-3 py-2"
+                              >
+                                <span className="min-w-0 flex-1 truncate text-xs text-gray-600">
+                                  {key}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="btn-ghost shrink-0 px-2 py-1 text-xs"
+                                  disabled={readingBusy}
+                                  onClick={() => void rule([key], 'other')}
+                                >
+                                  {t.admin.credit.stUnpin}
+                                </button>
+                              </li>
+                            ))}
+                        </ul>
+                        {!!reading.binsAt && (
+                          <p className="mt-1 text-xs text-gray-400">
+                            {t.admin.credit.stPinnedBy(
+                              reading.binsBy || '',
+                              new Date(reading.binsAt).toLocaleString('mn-MN')
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                   {reading.summary.tallies && (
                     <p
@@ -524,11 +615,15 @@ export default function AdminCreditDetailPage({
                   )}
 
                   {reading.opinion && (
-                    <div className="rounded-xl border border-line bg-brand-tint/40 p-3">
+                    <div className="rounded-xl border border-line bg-brand-tint/40 p-4">
                       {reading.opinion.ok ? (
                         <>
+                          {/* Read on screen by somebody deciding a loan, so
+                              the lines are given room to breathe rather
+                              than packed tight. The model's name was in
+                              the heading and told the reader nothing. */}
                           <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                            {t.admin.credit.stOpinion(reading.opinion.model || '')}
+                            {t.admin.credit.stOpinion}
                           </p>
                           {([
                             ['stNotes', reading.opinion.notes],
@@ -536,14 +631,17 @@ export default function AdminCreditDetailPage({
                             ['stUnclear', reading.opinion.unclear],
                           ] as const).map(([key, items]) =>
                             items && items.length ? (
-                              <div key={key} className="mt-2">
-                                <p className="text-xs font-medium text-gray-600">
+                              <div key={key} className="mt-4 first:mt-3">
+                                <p className="text-xs font-semibold text-gray-600">
                                   {t.admin.credit[key]}
                                 </p>
-                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                <ul className="mt-2 space-y-2.5">
                                   {items.map((line: string, i: number) => (
-                                    <li key={i} className="text-sm text-ink">
-                                      {line}
+                                    <li key={i} className="flex gap-2.5">
+                                      <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-gray-400" />
+                                      <span className="text-sm leading-relaxed text-ink">
+                                        {line}
+                                      </span>
                                     </li>
                                   ))}
                                 </ul>

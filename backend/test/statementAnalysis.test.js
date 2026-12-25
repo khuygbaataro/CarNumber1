@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseKhanStatement } = require('../src/utils/khanStatement');
-const { summarise, classifyNote } = require('../src/utils/statementAnalysis');
+const { summarise, classifyNote, normalise } = require('../src/utils/statementAnalysis');
 
 /**
  * A page of a Khan statement, laid out exactly as a real one is.
@@ -95,4 +95,43 @@ test('a bank charge is not an expense worth reporting as debt', () => {
   assert.equal(classifyNote('Ухаалаг мэдээ үйлчилгээний хураамж'), 'fee');
   assert.equal(classifyNote('ЦНД.Гарт олгох цалин'), 'salary');
   assert.equal(classifyNote('Зээлийн төлбөр'), 'loan_pay');
+});
+
+/**
+ * The economist's corrections.
+ *
+ * The showroom asked for this in as many words: when the economist
+ * changes what a transaction is, the figures are worked out again.
+ */
+test('a ruling moves a credit into wages and off the unexplained list', () => {
+  const rows = [
+    { date: new Date('2026-04-02'), amount: 1414000, balance: 0, note: 'ТӨСВИЙН ГАЗАР 2026/04' },
+    { date: new Date('2026-05-02'), amount: 1414000, balance: 0, note: 'ТӨСВИЙН ГАЗАР 2026/05' },
+    { date: new Date('2026-06-02'), amount: 2000000, balance: 0, note: 'Хэн нэгнээс' },
+  ];
+  const parsed = { rows, from: rows[0].date, to: rows[2].date };
+
+  const before = summarise(parsed, { holder: '' });
+  assert.equal(before.credit.salary, 0);
+  assert.equal(before.unexplainedCount, 3);
+
+  const bins = {
+    [normalise('ТӨСВИЙН ГАЗАР 2026/04')]: 'salary',
+    [normalise('ТӨСВИЙН ГАЗАР 2026/05')]: 'salary',
+  };
+  const after = summarise(parsed, { holder: '', bins });
+  assert.equal(after.credit.salary, 2828000);
+  assert.equal(after.unexplainedCount, 1);
+  assert.ok(after.salaryMonthly > 0);
+});
+
+test('a ruling outranks the rule it is correcting', () => {
+  // The rules read this as a loan being paid out. The economist says it
+  // is wages, and the economist is the one who has seen the file.
+  const rows = [{ date: new Date('2026-04-02'), amount: 900000, balance: 0, note: 'ЗЭЭЛ ОЛГОЛТ' }];
+  const parsed = { rows, from: rows[0].date, to: new Date('2026-07-02') };
+
+  assert.equal(summarise(parsed, { holder: '' }).credit.salary, 0);
+  const bins = { [normalise('ЗЭЭЛ ОЛГОЛТ')]: 'salary' };
+  assert.equal(summarise(parsed, { holder: '', bins }).credit.salary, 900000);
 });

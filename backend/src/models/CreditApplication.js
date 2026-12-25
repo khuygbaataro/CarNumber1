@@ -289,6 +289,22 @@ const creditApplicationSchema = new mongoose.Schema(
     /** Why it went to a human, when it did. Shown to the economist. */
     analysisNote: { type: String, default: '' },
     analysis: { type: mongoose.Schema.Types.Mixed, default: null },
+
+    /**
+     * The economist's own reading of a transaction description.
+     *
+     * Keyed by the description rather than by a row, because the rows are
+     * re-parsed out of the PDFs every time and have no identity that
+     * survives that. It is also the more useful behaviour: wages arrive
+     * every month under the same description, so saying once that this is
+     * wages says it for all six months.
+     *
+     * Who and when are kept beside it. A figure an economist corrected by
+     * hand is a figure somebody has to be able to ask about later.
+     */
+    statementBins: { type: Map, of: String, default: () => new Map() },
+    statementBinsBy: { type: String, default: '' },
+    statementBinsAt: { type: Date, default: null },
     assessment: { type: mongoose.Schema.Types.Mixed, default: null },
     /** Things the economist should look at before trusting the figures. */
     warnings: { type: [String], default: [] },

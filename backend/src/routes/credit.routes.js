@@ -21,7 +21,10 @@ const {
   getScreening,
 } = require('../controllers/creditScreen.controller');
 const { transcribeVoice, composeVoice } = require('../controllers/creditVoice.controller');
-const { analyseStatements } = require('../controllers/creditStatement.controller');
+const {
+  analyseStatements,
+  setStatementBins,
+} = require('../controllers/creditStatement.controller');
 const { protect } = require('../middleware/auth.middleware');
 
 const router = express.Router();
@@ -118,6 +121,7 @@ router.get('/applications/:id/documents/:docIndex/view', viewDocument);
  * wait for it at the moment they press send.
  */
 router.post('/applications/:id/statement', protect, analyseStatements);
+router.patch('/applications/:id/statement/bins', protect, setStatementBins);
 router.patch('/applications/:id', protect, updateApplication);
 
 // The economist's assistant. Staff only, and it reads one file at a time.

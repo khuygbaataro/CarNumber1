@@ -82,7 +82,14 @@ const summarise = (parsed, { holder = '', bins = {} } = {}) => {
   const unexplained = [];
 
   for (const r of rows) {
-    const bin = classifyNote(r.note, holder) || bins[normalise(r.note)] || 'other';
+    /**
+     * The economist first. A rule that reads a description well enough
+     * most of the time is still only a rule, and when somebody who knows
+     * the file says a transfer is wages, that is the answer — otherwise
+     * the correction would be silently overruled by the thing it was
+     * correcting.
+     */
+    const bin = bins[normalise(r.note)] || classifyNote(r.note, holder) || 'other';
     const side = r.amount >= 0 ? credit : debit;
     const value = Math.abs(r.amount);
     side.total += value;

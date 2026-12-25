@@ -434,6 +434,10 @@ export interface StatementReading {
     watch?: string[];
     unclear?: string[];
   };
+  /** Descriptions the economist has ruled on, and who ruled when. */
+  bins?: Record<string, string>;
+  binsBy?: string;
+  binsAt?: string | null;
   summary?: StatementSummary;
   message?: string;
 }

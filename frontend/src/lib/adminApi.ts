@@ -155,6 +155,16 @@ export const adminApi = {
   analyseStatement: (id: string) =>
     request<StatementReading>(`/credit/applications/${id}/statement`, { method: 'POST' }),
 
+  /**
+   * What the economist says a description really is. Comes back with the
+   * whole reading worked out again, not just the part that changed.
+   */
+  setStatementBins: (id: string, notes: string[], bin: string) =>
+    request<StatementReading>(`/credit/applications/${id}/statement/bins`, {
+      method: 'PATCH',
+      body: JSON.stringify({ notes, bin }),
+    }),
+
   documentLink: (id: string, docId: string) =>
     request<{ ticket: string }>(`/credit/applications/${id}/documents/${docId}/link`),
 
