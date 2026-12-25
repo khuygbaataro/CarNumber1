@@ -20,7 +20,6 @@ import {
   analysisLabel,
   creditStatusClass,
   creditStatusLabel,
-  employmentLabel,
   fileSize,
   money,
   shortDate,
@@ -39,6 +38,9 @@ import { SECTORS } from '@/lib/sectors';
  * says so. Nothing on this page sends anything to the customer — the
  * economist rings them.
  */
+/** The AI assistant panel. Off while the statement reading is settled. */
+const SHOW_ASSISTANT = false;
+
 export default function AdminCreditDetailPage({
   params,
 }: {
@@ -237,7 +239,6 @@ export default function AdminCreditDetailPage({
           {/* --- what they told us --- */}
           <Panel title={t.admin.credit.declaredTitle}>
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-              <Field label={t.admin.credit.employment} value={employmentLabel(d.employment)} />
               <Field
                 label={t.admin.credit.tenure}
                 value={`${d.tenureMonths} ${t.credit.monthsSuffix}`}
@@ -522,6 +523,46 @@ export default function AdminCreditDetailPage({
                     </p>
                   )}
 
+                  {reading.opinion && (
+                    <div className="rounded-xl border border-line bg-brand-tint/40 p-3">
+                      {reading.opinion.ok ? (
+                        <>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            {t.admin.credit.stOpinion(reading.opinion.model || '')}
+                          </p>
+                          {([
+                            ['stNotes', reading.opinion.notes],
+                            ['stWatch', reading.opinion.watch],
+                            ['stUnclear', reading.opinion.unclear],
+                          ] as const).map(([key, items]) =>
+                            items && items.length ? (
+                              <div key={key} className="mt-2">
+                                <p className="text-xs font-medium text-gray-600">
+                                  {t.admin.credit[key]}
+                                </p>
+                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                  {items.map((line: string, i: number) => (
+                                    <li key={i} className="text-sm text-ink">
+                                      {line}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : null
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-xs text-gray-500">
+                          {reading.opinion.reason === 'not-configured'
+                            ? t.admin.credit.stOpinionOff
+                            : t.admin.credit.stOpinionFailed(
+                                reading.opinion.detail || reading.opinion.reason || ''
+                              )}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {(reading.unreadable || []).map((u: { name: string; reason: string }, i: number) => (
                     <p key={i} className="text-xs text-amber-700">
                       {t.admin.credit.stUnreadable(u.name, u.reason)}
@@ -582,7 +623,11 @@ export default function AdminCreditDetailPage({
             </Panel>
           )}
 
-          {/* --- the assistant, reading the same file --- */}
+          {/* The assistant is hidden while the statement reading is being
+              settled. Nothing is removed — put SHOW_ASSISTANT back to true
+              to bring it back. */}
+          {SHOW_ASSISTANT && (
+          <>
           <Panel title={t.admin.credit.assistantTitle}>
             <p className="-mt-1 mb-3 text-xs leading-relaxed text-gray-500">
               {t.admin.credit.assistantHint}
@@ -654,6 +699,8 @@ export default function AdminCreditDetailPage({
             </div>
 
           </Panel>
+          </>
+          )}
         </div>
 
         {/* --- the only part a person changes --- */}

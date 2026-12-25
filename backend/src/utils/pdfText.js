@@ -90,10 +90,11 @@ const cMapUrl = assetDir('cmaps');
 const extractPdfText = async (buf, limits = {}) => {
   const maxPages = Math.min(Number(limits.maxPages) || MAX_PAGES, 200);
   const maxChars = Math.min(Number(limits.maxChars) || MAX_CHARS, 1000000);
+  const maxBytes = Math.min(Number(limits.maxBytes) || MAX_BYTES, 40 * 1024 * 1024);
   if (!Buffer.isBuffer(buf) || buf.length === 0) {
     return { readable: false, text: '', pages: 0, reason: 'empty' };
   }
-  if (buf.length > MAX_BYTES) {
+  if (buf.length > maxBytes) {
     return { readable: false, text: '', pages: 0, reason: 'too-big' };
   }
   if (!isPdf(buf)) {

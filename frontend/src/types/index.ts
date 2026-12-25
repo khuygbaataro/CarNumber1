@@ -424,6 +424,16 @@ export interface StatementReading {
   unreadable?: { name: string; reason: string }[];
   /** True when no bank's layout was recognised and the balances were read instead. */
   generic?: boolean;
+  /** The model's read of the figures the code computed. */
+  opinion?: {
+    ok: boolean;
+    reason?: string;
+    detail?: string;
+    model?: string;
+    notes?: string[];
+    watch?: string[];
+    unclear?: string[];
+  };
   summary?: StatementSummary;
   message?: string;
 }

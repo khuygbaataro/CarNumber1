@@ -19,12 +19,16 @@ const ApiError = require('../utils/ApiError');
 const { extractPdfText } = require('../utils/pdfText');
 const { parseKhanStatement } = require('../utils/khanStatement');
 const { parseAnyStatement } = require('../utils/anyStatement');
+const { ask, firstJson, configured, MODEL } = require('../utils/openai');
+const { redact } = require('../utils/redact');
 const { summarise } = require('../utils/statementAnalysis');
 const { downloadUrl } = require('./creditDocument.controller');
 
 /** Statements run long; this is well past the eighteen pages seen so far. */
 const MAX_PAGES = 60;
 const MAX_CHARS = 400000;
+/** Six months of transactions, scanned at a generous resolution. */
+const MAX_BYTES = 25 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 20000;
 
 const fetchDocument = async (doc) => {
@@ -39,6 +43,97 @@ const fetchDocument = async (doc) => {
   } finally {
     clearTimeout(timer);
   }
+};
+
+/**
+ * What the model is asked to do, and what it is not.
+ *
+ * Not the arithmetic. Every figure in the reading below was computed here
+ * before this was written, and the model is told so plainly — a model
+ * invited to "check the totals" will recompute them from a sample and
+ * contradict a correct sum. What it is asked for is the reading of the
+ * descriptions, which is the part no rule gets entirely right, and a
+ * second look at the shape of the thing.
+ */
+const REVIEW = [
+  'Чи бол зээлийн эдийн засагчийн туслах. Монгол хэлээр, товч бич.',
+  '',
+  'Доорх тоонуудыг програм хуулганаас бодсон. Та тоо дахин бодохгүй,',
+  'нийлбэр засахгүй, шинэ тоо зохиохгүй. Зөвхөн дараахыг хий:',
+  '1. Гүйлгээний утгуудыг уншиж, цалин/бизнесийн орлого/зээл/шилжүүлэг',
+  '   аль нь болохыг хэл. Эргэлзвэл эргэлзэж байгаагаа хэл.',
+  '2. Эдийн засагчийн анхаарах ёстой зүйлийг нэрлэ: тогтворгүй орлого,',
+  '   хуулга авахын өмнөх том орлого, мэдүүлээгүй зээлийн төлбөр.',
+  '3. Зээл олгох эсэх шийдвэр ГАРГАХГҮЙ. "Зөвшөөрөх", "татгалзах" гэж',
+  '   бүү бич. Шийдвэрийг хүн гаргана.',
+  '',
+  'Хариуг зөвхөн JSON-оор өг:',
+  '{"notes": ["..."], "watch": ["..."], "unclear": ["..."]}',
+].join('\n');
+
+/**
+ * Asks the model to look over a finished reading.
+ *
+ * Never fails the request. A reading the economist can see is worth more
+ * than no reading at all, and the model is the part that is allowed to be
+ * missing.
+ */
+const review = async (summary) => {
+  if (!configured()) return { ok: false, reason: 'not-configured' };
+
+  // Masked, like everything that leaves this building. The descriptions
+  // are where people write their own and their customers' names.
+  const facts = {
+    hugatsaa: `${summary.from} - ${summary.to} (${summary.months} сар)`,
+    guilgee: summary.rowCount,
+    niitOrlogo: summary.credit.total,
+    niitZarlaga: summary.debit.total,
+    tsalin: summary.credit.salary,
+    tsalinSariin: summary.salaryMonthly,
+    olsonSariin: summary.earnedMonthly,
+    zeelAvsan: summary.credit.loan_out,
+    zeelTolson: summary.debit.loan_pay,
+    ooriinDans: summary.credit.own,
+    busad: summary.credit.other,
+    todorhoiBish: (summary.unexplained || [])
+      .slice(0, 15)
+      .map((u) => ({ dun: u.amount, utga: redact(u.note) })),
+  };
+
+  const out = await ask({
+    system: REVIEW,
+    user: `Хуулгын тооцоо:\n${JSON.stringify(facts, null, 1)}`,
+  });
+  if (!out.ok) return out;
+
+  const json = firstJson(out.text);
+  if (!json) return { ok: false, reason: 'empty' };
+  const list = (v) =>
+    Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).slice(0, 10) : [];
+  return {
+    ok: true,
+    model: MODEL,
+    notes: list(json.notes),
+    watch: list(json.watch),
+    unclear: list(json.unclear),
+  };
+};
+
+/**
+ * Why a file could not be read, in words the economist can act on.
+ *
+ * These were all reported as "no text in the PDF" — which is only one of
+ * them, and the least likely. A file that arrived as something other than
+ * a PDF and a file that was photographed want completely different things
+ * doing about them.
+ */
+const WHY = {
+  empty: 'файл хоосон ирлээ',
+  'too-big': 'файл хэт том',
+  'not-pdf': 'татсан агуулга PDF биш — хадгалалтын алдаа бололтой',
+  password: 'нууц үгтэй PDF — хамгаалалтгүйгээр дахин хавсаргана уу',
+  'no-text': 'PDF-д текст алга — зураг эсвэл сканнердсан хуулга бололтой',
+  unreadable: 'PDF эвдэрсэн эсвэл уншигдахгүй байна',
 };
 
 /**
@@ -66,12 +161,13 @@ const analyseStatements = async (req, res, next) => {
         });
         continue;
       }
-      const text = await extractPdfText(buf, { maxPages: MAX_PAGES, maxChars: MAX_CHARS });
+      const text = await extractPdfText(buf, {
+        maxPages: MAX_PAGES,
+        maxChars: MAX_CHARS,
+        maxBytes: MAX_BYTES,
+      });
       if (!text.readable) {
-        unreadable.push({
-          name: doc.originalName,
-          reason: 'PDF-д текст алга — зураг эсвэл сканнердсан хуулга бололтой',
-        });
+        unreadable.push({ name: doc.originalName, reason: WHY[text.reason] || text.reason });
         continue;
       }
 
@@ -125,6 +221,7 @@ const analyseStatements = async (req, res, next) => {
     const generic = parts.some((p) => p.parsed.generic);
 
     const summary = summarise(merged, { holder: application.fullName || '' });
+    const opinion = await review(summary);
 
     res.json({
       success: true,
@@ -134,6 +231,7 @@ const analyseStatements = async (req, res, next) => {
         unreadable,
         generic,
         summary,
+        opinion,
       },
     });
   } catch (error) {
