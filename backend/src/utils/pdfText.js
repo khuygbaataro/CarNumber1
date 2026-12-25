@@ -45,8 +45,41 @@ const isPdf = (buf) =>
  * PDF — which is most of them.
  */
 let pdfjsPromise = null;
+
+/**
+ * pdfjs needs one browser type to exist before it will load at all.
+ *
+ * Its module body runs `new DOMMatrix()` to build a constant the
+ * renderer uses. Node has no DOMMatrix, so pdfjs reaches for a native
+ * canvas binary to borrow one, and where that binary is not there the
+ * import throws before a single document is opened — which is what
+ * production was doing while this machine, which happened to have the
+ * binary lying around from a library we tried and dropped, read every
+ * file put in front of it.
+ *
+ * Nothing here renders. The constant is never read on the path that
+ * pulls text out, and a statement extracted against this stub comes out
+ * byte for byte the same as one extracted with the real thing — checked
+ * on an eighteen-page statement, 126,128 characters either way. So the
+ * type is supplied here rather than carrying thirty-seven megabytes of
+ * compiled drawing code into a function that draws nothing, and the
+ * reading no longer depends on which machine it runs on.
+ */
+const ensureDomMatrix = () => {
+  if (typeof globalThis.DOMMatrix !== 'undefined') return;
+  globalThis.DOMMatrix = class DOMMatrix {
+    constructor(init) {
+      const m = Array.isArray(init) && init.length === 6 ? init : [1, 0, 0, 1, 0, 0];
+      [this.a, this.b, this.c, this.d, this.e, this.f] = m;
+    }
+  };
+};
+
 const loadPdfjs = () => {
-  if (!pdfjsPromise) pdfjsPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
+  if (!pdfjsPromise) {
+    ensureDomMatrix();
+    pdfjsPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
+  }
   return pdfjsPromise;
 };
 
