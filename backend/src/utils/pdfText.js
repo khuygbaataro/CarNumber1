@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 
 /**
@@ -64,9 +65,19 @@ const loadPdfjs = () => {
  * a URL here loads nothing and warns on every single document.
  */
 const assetDir = (name) => {
-  const dir = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), name);
-  // Forward slashes on Windows too; pdfjs parses this as a URL path.
-  return `${dir.replace(/\\/g, '/')}/`;
+  try {
+    const dir = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), name);
+    // Checked, because these are read off disk and a serverless bundle is
+    // built by tracing what the code requires. Nothing requires a cmap —
+    // the path is computed — so the tracer has no reason to pack the
+    // directory, and pdfjs throws on a file that is not there. A document
+    // read without the maps is worth more than one that fails outright.
+    if (!fs.existsSync(dir)) return null;
+    // Forward slashes on Windows too; pdfjs parses this as a URL path.
+    return `${dir.replace(/\\/g, '/')}/`;
+  } catch {
+    return null;
+  }
 };
 const standardFontDataUrl = assetDir('standard_fonts');
 const cMapUrl = assetDir('cmaps');
@@ -101,18 +112,36 @@ const extractPdfText = async (buf, limits = {}) => {
     return { readable: false, text: '', pages: 0, reason: 'not-pdf' };
   }
 
-  let doc = null;
-  try {
-    const pdfjs = await loadPdfjs();
-    doc = await pdfjs.getDocument({
+  /** One attempt, with or without the font metrics and character maps. */
+  const open = (pdfjs, withAssets) => {
+    const options = {
       data: new Uint8Array(buf),
-      standardFontDataUrl,
-      cMapUrl,
-      cMapPacked: true,
       // Nothing in a document a stranger uploaded gets to run or to fetch.
       isEvalSupported: false,
       useSystemFonts: false,
-    }).promise;
+    };
+    if (withAssets && standardFontDataUrl) options.standardFontDataUrl = standardFontDataUrl;
+    if (withAssets && cMapUrl) {
+      options.cMapUrl = cMapUrl;
+      options.cMapPacked = true;
+    }
+    return pdfjs.getDocument(options).promise;
+  };
+
+  let doc = null;
+  let fallback = '';
+  try {
+    const pdfjs = await loadPdfjs();
+    try {
+      doc = await open(pdfjs, true);
+    } catch (withAssets) {
+      // A map this document asks for is missing rather than the document
+      // being broken. Read it without them: the text may come out whole,
+      // and if it comes out garbled that is still visible on screen,
+      // which a thrown error was not.
+      fallback = String(withAssets?.message || '').slice(0, 120);
+      doc = await open(pdfjs, false);
+    }
 
     const pages = Math.min(doc.numPages, maxPages);
     let text = '';
@@ -132,17 +161,23 @@ const extractPdfText = async (buf, limits = {}) => {
       .slice(0, maxChars);
 
     if (text.length < MIN_USEFUL_CHARS) {
-      return { readable: false, text, pages: doc.numPages, reason: 'no-text' };
+      return { readable: false, text, pages: doc.numPages, reason: 'no-text', detail: fallback };
     }
-    return { readable: true, text, pages: doc.numPages, reason: '' };
+    return { readable: true, text, pages: doc.numPages, reason: '', detail: fallback };
   } catch (error) {
     // An encrypted or damaged file lands here. Still not a refusal.
+    //
+    // The message is carried out with it. "Unreadable" on its own sent us
+    // guessing at which of a dozen things had gone wrong in a place we
+    // cannot attach a debugger to; pdfjs says which, and the economist's
+    // screen is the only place that answer can surface.
     const name = error?.name || '';
     return {
       readable: false,
       text: '',
       pages: 0,
       reason: name === 'PasswordException' ? 'password' : 'unreadable',
+      detail: String(error?.message || name).slice(0, 160),
     };
   } finally {
     if (doc) {

@@ -167,7 +167,10 @@ const analyseStatements = async (req, res, next) => {
         maxBytes: MAX_BYTES,
       });
       if (!text.readable) {
-        unreadable.push({ name: doc.originalName, reason: WHY[text.reason] || text.reason });
+        unreadable.push({
+          name: doc.originalName,
+          reason: [WHY[text.reason] || text.reason, text.detail].filter(Boolean).join(' — '),
+        });
         continue;
       }
 
