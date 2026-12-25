@@ -13,9 +13,12 @@ const invoiceSchema = new Schema(
     // drawn for, so an old card cannot confirm numbers it never showed.
     rev: { type: Number, default: 1 },
     slipNo: { type: Number, default: null },
-    // Set only while the invoice is live. The unique index on it is what stops
-    // the same paper slip from being billed twice.
+    // Set only while the invoice is live, and unique.
     activeSlipNo: { type: Number },
+    // The number written on the paper: which car of that day. Day and number
+    // together, live invoices only, are unique for the same reason.
+    dayNo: { type: Number, default: null },
+    activeDayKey: { type: String },
     customerType: { type: String, enum: ['victory', 'other', null], default: null },
     chassis: { type: String, default: '' },
     last4: { type: String, default: '' },
@@ -46,6 +49,7 @@ const invoiceSchema = new Schema(
   opts
 );
 invoiceSchema.index({ activeSlipNo: 1 }, { unique: true, sparse: true });
+invoiceSchema.index({ activeDayKey: 1 }, { unique: true, sparse: true });
 invoiceSchema.index({ customerType: 1, status: 1, serviceDate: -1 });
 
 const contactSchema = new Schema(
@@ -110,17 +114,12 @@ export async function serviceDB(): Promise<void> {
   await indexes;
 }
 
-export async function lastSlipNo(): Promise<number> {
-  const c = await ServiceCounter.findById('slip').lean<{ value: number }>();
-  return c?.value || 0;
-}
-
-/** Hand out `count` consecutive numbers; returns the first. */
-export async function reserveSlipNos(count: number): Promise<number> {
+/** The next invoice number. Handed out once and never again. */
+export async function nextSlipNo(): Promise<number> {
   const c = await ServiceCounter.findOneAndUpdate(
     { _id: 'slip' },
-    { $inc: { value: count } },
+    { $inc: { value: 1 } },
     { upsert: true, new: true }
   ).lean<{ value: number }>();
-  return (c as { value: number }).value - count + 1;
+  return (c as { value: number }).value;
 }

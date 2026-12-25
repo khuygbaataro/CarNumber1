@@ -10,12 +10,12 @@ const load = () => import(pathToFileURL(file).href);
 
 const TODAY = '2026-12-24';
 const raw = (over = {}) => ({
-  slip_no: 12, date: '2026-12-20', customer_type: 'victory', chassis: 'zvw41-0010938',
+  day_no: 3, date: '2026-12-20', customer_type: 'victory', chassis: 'zvw41-0010938',
   plate: null, customer_name: null, customer_phone: null, car: 'Prius 41',
   lines: [{ name: 'Тос', qty: 1, amount: 85000 }, { name: 'Наклад', qty: 2, amount: 160000 }],
   written_total: 245000, ...over,
 });
-const ctx = (over = {}) => ({ today: TODAY, lastSlipNo: 100, vehicleMatches: 1, dateWasRead: true, ...over });
+const ctx = (over = {}) => ({ today: TODAY, vehicleMatches: 1, dateWasRead: true, ...over });
 
 test('a clean slip passes, and the total is ours', async () => {
   const { normalizeSlip, checkSlip } = await load();
@@ -36,11 +36,11 @@ test('a written total that disagrees is pointed out', async () => {
   assert.match(checkSlip(f, ctx()).warnings[0], /зөрж/);
 });
 
-test('a used or never-printed slip number is refused', async () => {
+test('the same number twice in one day is refused', async () => {
   const { normalizeSlip, checkSlip } = await load();
   const f = normalizeSlip(raw(), TODAY);
   assert.equal(checkSlip(f, ctx({ numberTaken: true })).blocking.length, 1);
-  assert.equal(checkSlip(f, ctx({ lastSlipNo: 11 })).blocking.length, 1);
+  assert.equal(normalizeSlip(raw({ day_no: null }), TODAY).dayNo, null);
 });
 
 test('missing car, negative and absurd amounts do not get through', async () => {
@@ -50,6 +50,14 @@ test('missing car, negative and absurd amounts do not get through', async () => 
     { lines: [{ name: 'x', qty: 1, amount: -5 }] }, { lines: [{ name: 'x', qty: 1, amount: 1e12 }] },
   ])
     assert.ok(checkSlip(normalizeSlip(raw(over), TODAY), ctx()).blocking.length, JSON.stringify(over));
+});
+
+test('the printed 2027 on a slip used in December 2026', async () => {
+  const { pastYear } = await load();
+  assert.equal(pastYear('2027-12-25', '2026-12-25'), '2026-12-25');
+  assert.equal(pastYear('2027-12-20', '2026-12-25'), '2026-12-20');
+  assert.equal(pastYear('2027-12-20', '2027-12-25'), '2027-12-20');
+  assert.equal(pastYear('2027-01-03', '2026-12-31'), '2027-01-03'); // left for the warning
 });
 
 test('Ulaanbaatar days, not UTC days', async () => {

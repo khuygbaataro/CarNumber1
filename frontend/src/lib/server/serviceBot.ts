@@ -4,11 +4,11 @@ import './cloudinary'; // runs cloudinary.config()
 import { Vehicle } from './models';
 import { vehicleLabels } from './vehicleLabels';
 import {
-  ServiceContact, ServiceEvent, ServiceInvoice, lastSlipNo, reserveSlipNos, serviceDB,
+  ServiceContact, ServiceEvent, ServiceInvoice, nextSlipNo, serviceDB,
 } from './serviceModels';
 import {
   CustomerType, SlipFields, addDays, carLabel, chassisLast4, checkSlip, draftText,
-  invoiceText, isDay, isYes, money, normalizePlate, normalizeSlip, reportText,
+  invoiceText, isDay, isYes, money, normalizePlate, normalizeSlip, pastYear, reportText,
   slipLabel, sumLines, ubDate,
 } from './serviceLogic';
 import { AiError, LINES_SCHEMA, chat, readSlips } from './serviceAi';
@@ -29,7 +29,7 @@ export async function notifyRole(role: 'sain' | 'victory', text: string) {
 // --- Drafts ----------------------------------------------------------------
 
 const fieldsOf = (d: any): SlipFields => ({
-  slipNo: d.slipNo ?? null,
+  dayNo: d.dayNo ?? null,
   serviceDate: d.serviceDate,
   customerType: d.customerType ?? null,
   chassis: d.chassis || '',
@@ -63,9 +63,8 @@ async function check(draft: any) {
       : f.plate
         ? { plate: f.plate }
         : { customerName: f.customerName };
-  const [last, taken, twin, cars] = await Promise.all([
-    lastSlipNo(),
-    f.slipNo ? ServiceInvoice.exists({ ...live, slipNo: f.slipNo }) : null,
+  const [taken, twin, cars] = await Promise.all([
+    f.dayNo ? ServiceInvoice.exists({ ...live, serviceDate: f.serviceDate, dayNo: f.dayNo }) : null,
     f.customerType
       ? ServiceInvoice.exists({
           ...live, ...same, customerType: f.customerType, serviceDate: f.serviceDate, total,
@@ -75,7 +74,6 @@ async function check(draft: any) {
   ]);
   const result = checkSlip(f, {
     today: ubDate(),
-    lastSlipNo: last,
     numberTaken: Boolean(taken),
     looksDuplicate: Boolean(twin),
     vehicleMatches: cars.length,
@@ -128,7 +126,7 @@ async function confirmDraft(psid: string, id: string, rev?: number): Promise<voi
 
   let saved: any = null;
   for (let attempt = 0; attempt < 5 && !saved; attempt++) {
-    const slipNo = fields.slipNo || (await reserveSlipNos(1));
+    const slipNo = await nextSlipNo();
     try {
       saved = await ServiceInvoice.findOneAndUpdate(
         { _id: draft._id, status: 'draft', rev: draft.rev },
@@ -137,6 +135,7 @@ async function confirmDraft(psid: string, id: string, rev?: number): Promise<voi
             status: 'unpaid',
             slipNo,
             activeSlipNo: slipNo,
+            ...(fields.dayNo ? { activeDayKey: `${fields.serviceDate}#${fields.dayNo}` } : {}),
             total: result.total,
             confirmedAt: new Date(),
             ...(car ? { vehicleId: String(car._id), carName: vehicleLabels(car).title } : {}),
@@ -150,8 +149,8 @@ async function confirmDraft(psid: string, id: string, rev?: number): Promise<voi
       }
     } catch (e: any) {
       if (e?.code !== 11000) throw e;
-      if (fields.slipNo) {
-        await showDraft(psid, draft); // the number was taken a moment ago
+      if (e.keyPattern?.activeDayKey) {
+        await showDraft(psid, draft); // that day's number was taken a moment ago
         return;
       }
     }
@@ -207,6 +206,7 @@ async function handlePhoto(psid: string, url: string): Promise<void> {
   }
   for (const raw of slips) {
     const f = normalizeSlip(raw, today);
+    f.serviceDate = pastYear(f.serviceDate, today);
     const draft = await ServiceInvoice.create({
       ...f,
       status: 'draft',
@@ -266,7 +266,7 @@ const SEARCH_TOOL = tool(
     customer_type: { anyOf: [TYPE, { type: 'null' }] },
     status: { anyOf: [{ type: 'string', enum: ['unpaid', 'paid'] }, { type: 'null' }] },
     car: nullable('string', 'Арлын сүүлийн 4 орон эсвэл улсын дугаар'),
-    slip_no: nullable('integer'),
+    slip_no: nullable('integer', 'Нэхэмжлэхийн дугаар (өдрийн № биш)'),
     date_field: { type: 'string', enum: ['service', 'paid'], description: 'Аль огноогоор шүүх' },
     date_from: nullable('string', 'YYYY-MM-DD'),
     date_to: nullable('string', 'YYYY-MM-DD'),
@@ -277,7 +277,7 @@ const EDIT_TOOL = tool(
   'Баталгаажаагүй падааны ноорогийг засна. Өөрчлөхгүй талбарт null өг. lines өгвөл БҮХ мөрийг солих тул өөрчлөгдөөгүй мөрүүдийг ч хамт бич. Зассаны дараа шинэ карт хэрэглэгчид автоматаар очно.',
   {
     draft_id: { type: 'string' },
-    slip_no: nullable('integer', '0 = дугааргүй падаан'),
+    day_no: nullable('integer', 'Тухайн өдрийн хэд дэх машин. 0 = дугааргүй'),
     date: nullable('string', 'YYYY-MM-DD'),
     customer_type: { anyOf: [TYPE, { type: 'null' }] },
     chassis: nullable('string'),
@@ -322,6 +322,7 @@ async function searchInvoices(input: any, isSain: boolean): Promise<string> {
       no: slipLabel(r.slipNo),
       car: carLabel(r),
       date: r.serviceDate,
+      day_no: r.dayNo,
       status: r.status,
       paid_date: r.paidDate,
       total: money(r.total),
@@ -339,7 +340,7 @@ async function editDraft(psid: string, input: any): Promise<string> {
   const pick = (next: unknown, old: unknown) => (next === null || next === undefined ? old : next);
   const merged = normalizeSlip(
     {
-      slip_no: input.slip_no === 0 ? null : pick(input.slip_no, f.slipNo),
+      day_no: input.day_no === 0 ? null : pick(input.day_no, f.dayNo),
       date: pick(input.date, f.serviceDate),
       customer_type: pick(input.customer_type, f.customerType),
       chassis: pick(input.chassis, f.chassis),
@@ -415,7 +416,7 @@ async function handleChat(contact: any, text: string): Promise<void> {
             ? JSON.stringify(
                 drafts.map((d) => ({
                   draft_id: String(d._id),
-                  slip_no: d.slipNo,
+                  day_no: d.dayNo,
                   date: d.serviceDate,
                   customer_type: d.customerType,
                   chassis: d.chassis,
@@ -496,7 +497,7 @@ async function handlePayload(contact: any, payload: string): Promise<void> {
       { _id: id, status: 'unpaid' },
       {
         $set: { status: 'void', voidedAt: new Date(), voidedBy: contact.name || `Сайн (${contact.code})` },
-        $unset: { activeSlipNo: 1 },
+        $unset: { activeSlipNo: 1, activeDayKey: 1 },
       },
       { new: true }
     ).lean<any>();

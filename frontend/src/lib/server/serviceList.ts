@@ -35,7 +35,7 @@ export async function listInvoices(req: NextRequest): Promise<any[]> {
       ...(Number.isInteger(no) && no > 0 ? [{ slipNo: no }] : []),
     ];
   }
-  return ServiceInvoice.find(q, '-senderId -activeSlipNo -rev')
+  return ServiceInvoice.find(q, '-senderId -activeSlipNo -activeDayKey -rev')
     .sort({ serviceDate: -1, slipNo: -1 })
     .limit(3000)
     .lean();

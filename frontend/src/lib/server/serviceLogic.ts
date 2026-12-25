@@ -15,7 +15,8 @@ export interface ServiceLine {
 }
 
 export interface SlipFields {
-  slipNo: number | null;
+  /** Handwritten: which car of that day this was. Not the invoice number. */
+  dayNo: number | null;
   serviceDate: string; // YYYY-MM-DD
   customerType: CustomerType | null;
   chassis: string;
@@ -47,6 +48,16 @@ export function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * The slips have 2027 printed on them. One used in the last days of 2026 would
+ * read as a year ahead, so a date like that is taken back to the year it was.
+ */
+export function pastYear(day: string, today: string): string {
+  if (day <= today) return day;
+  const back = `${Number(day.slice(0, 4)) - 1}${day.slice(4)}`;
+  return isDay(back) && back <= today && back >= addDays(today, -60) ? back : day;
 }
 
 // --- Formatting
@@ -110,9 +121,9 @@ export function normalizeSlip(raw: any, today: string): SlipFields {
           : 1,
       amount: amountOf(l?.amount),
     }));
-  const no = raw?.slip_no;
+  const no = raw?.day_no;
   return {
-    slipNo: Number.isInteger(no) && no > 0 && no < 100_000_000 ? no : null,
+    dayNo: Number.isInteger(no) && no > 0 && no < 1000 ? no : null,
     serviceDate: isDay(raw?.date) ? raw.date : today,
     customerType: type,
     chassis,
@@ -128,9 +139,7 @@ export function normalizeSlip(raw: any, today: string): SlipFields {
 
 export interface SlipContext {
   today: string;
-  /** Highest slip number ever printed or handed out. */
-  lastSlipNo: number;
-  /** Another live invoice already carries this number. */
+  /** Another live invoice has this number on the same day. */
   numberTaken?: boolean;
   /** Another live invoice has the same car, day and total. */
   looksDuplicate?: boolean;
@@ -159,11 +168,9 @@ export function checkSlip(f: SlipFields, ctx: SlipContext) {
   const total = sumLines(f.lines);
   if (f.lines.length && total <= 0 && !blocking.length) blocking.push('Нийт дүн 0₮ байна');
 
-  if (f.slipNo && ctx.numberTaken)
-    blocking.push(`${slipLabel(f.slipNo)} дугаартай падаан аль хэдийн бүртгэгдсэн`);
-  else if (f.slipNo && f.slipNo > ctx.lastSlipNo)
+  if (f.dayNo && ctx.numberTaken)
     blocking.push(
-      `${slipLabel(f.slipNo)} дугаартай падаан хэвлэгдээгүй — дугаараа шалгана уу (дугааргүй бол «дугааргүй» гэж бичээрэй)`
+      `${f.serviceDate}-ний №${f.dayNo} падаан аль хэдийн бүртгэгдсэн — дугаар, огноогоо шалгана уу`
     );
 
   if (ctx.dateWasRead === false) warnings.push('Огноо уншигдаагүй тул өнөөдрөөр тавилаа');
@@ -191,6 +198,7 @@ export function checkSlip(f: SlipFields, ctx: SlipContext) {
 // --- Texts sent to Messenger
 export interface InvoiceLike {
   slipNo?: number | null;
+  dayNo?: number | null;
   customerType?: CustomerType | null;
   last4?: string;
   chassis?: string;
@@ -204,6 +212,9 @@ export interface InvoiceLike {
   status?: InvoiceStatus;
   paidDate?: string | null;
 }
+
+const dayLine = (v: { serviceDate: string; dayNo?: number | null }): string =>
+  `📅 ${v.serviceDate}${v.dayNo ? ` · өдрийн №${v.dayNo}` : ''}`;
 
 export function carLabel(v: InvoiceLike): string {
   if (v.customerType === 'victory')
@@ -230,10 +241,10 @@ export function draftText(f: SlipFields, check: ReturnType<typeof checkSlip>): s
         ? `🚗 Бусад · ${carLabel({ ...f, total: 0 })}${f.customerPhone ? ` · ${f.customerPhone}` : ''}`
         : '🚗 Харилцагч: ❓';
   return [
-    `📝 Падаан ${f.slipNo ? slipLabel(f.slipNo) : '(дугааргүй)'}`,
+    '📝 Падаан',
     who,
     f.chassis && f.chassis !== f.last4 ? `Арал: ${f.chassis}` : '',
-    `📅 ${f.serviceDate}`,
+    dayLine(f),
     '',
     linesText(f.lines) || '(мөр алга)',
     '',
@@ -250,7 +261,7 @@ export function invoiceText(v: InvoiceLike): string {
     `🧾 НЭХЭМЖЛЭХ ${slipLabel(v.slipNo)}`,
     'Сайн Хайбрид сервис' + (v.customerType === 'victory' ? ' → Victory Car' : ''),
     `🚗 ${carLabel(v)}`,
-    `📅 ${v.serviceDate}`,
+    dayLine(v),
     '',
     linesText(v.lines),
     '',

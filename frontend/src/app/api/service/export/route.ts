@@ -21,8 +21,9 @@ export const GET = adminRoute(async (req) => {
 
   const main = book.addWorksheet('Нэхэмжлэх');
   main.columns = [
-    { header: 'Падаан №', key: 'no', width: 12 },
+    { header: 'Нэхэмжлэх №', key: 'no', width: 14 },
     { header: 'Огноо', key: 'date', width: 12 },
+    { header: 'Өдрийн №', key: 'day', width: 10 },
     { header: 'Машин', key: 'car', width: 26 },
     { header: 'Арлын дугаар', key: 'chassis', width: 20 },
     { header: 'Хийсэн ажил', key: 'work', width: 55 },
@@ -34,6 +35,7 @@ export const GET = adminRoute(async (req) => {
     main.addRow({
       no: slipLabel(v.slipNo),
       date: v.serviceDate,
+      day: v.dayNo || '',
       car: carLabel(v),
       chassis: v.chassis || v.last4,
       work: v.lines.map((l: any) => l.name).join(', '),
@@ -54,7 +56,7 @@ export const GET = adminRoute(async (req) => {
       const total = sum(status);
       // exceljs drops a cached result of 0, which phone viewers then show as blank
       r.getCell('total').value = total
-        ? { formula: `SUMIF(G2:G${n},"${STATUS[status]}",F2:F${n})`, result: total }
+        ? { formula: `SUMIF(H2:H${n},"${STATUS[status]}",G2:G${n})`, result: total }
         : 0;
       r.font = { bold: true };
     };
@@ -64,7 +66,7 @@ export const GET = adminRoute(async (req) => {
 
   const detail = book.addWorksheet('Ажлын задаргаа');
   detail.columns = [
-    { header: 'Падаан №', key: 'no', width: 12 },
+    { header: 'Нэхэмжлэх №', key: 'no', width: 12 },
     { header: 'Огноо', key: 'date', width: 12 },
     { header: 'Машин', key: 'car', width: 26 },
     { header: 'Ажил / сэлбэг', key: 'name', width: 45 },

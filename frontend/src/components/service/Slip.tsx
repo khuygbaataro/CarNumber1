@@ -1,8 +1,10 @@
 // The paper slip. It is designed for two readers: a mechanic with a pen, and
-// a camera. Hence boxes for the digits that matter, one line per job, and a
-// tick for whose car it is.
+// a camera. Hence boxes for the digits that matter and one line per job.
+// Nothing on it is unique, so a sheet can be photocopied.
 
-const ROWS = 7;
+const ROWS = 8;
+/** Printed on the slip. Change it when the next year's slips are printed. */
+export const SLIP_YEAR = 2027;
 
 function Boxes({ n }: { n: number }) {
   return (
@@ -14,8 +16,6 @@ function Boxes({ n }: { n: number }) {
   );
 }
 
-const Tick = () => <span className="inline-block h-[5mm] w-[5mm] shrink-0 border-[1.5px] border-black" />;
-
 function Field({ label, className = '' }: { label: string; className?: string }) {
   return (
     <span className={`flex items-end gap-[1.5mm] ${className}`}>
@@ -25,7 +25,7 @@ function Field({ label, className = '' }: { label: string; className?: string })
   );
 }
 
-export function Slip({ no }: { no: number | null }) {
+export function Slip() {
   return (
     <section className="flex h-[148.5mm] w-[210mm] flex-col overflow-hidden px-[11mm] py-[8mm] text-black">
       <header className="flex items-end justify-between border-b-2 border-black pb-[2mm]">
@@ -35,34 +35,22 @@ export function Slip({ no }: { no: number | null }) {
         </div>
         <div className="flex items-center gap-[1.5mm] text-[11px]">
           <span className="font-semibold">Огноо</span>
-          <span className="font-bold">20</span><Boxes n={2} />
+          <span className="text-[15px] font-extrabold tabular-nums">{SLIP_YEAR}</span>
           <span>он</span><Boxes n={2} /><span>сар</span><Boxes n={2} /><span>өдөр</span>
         </div>
-        <div className="text-right text-[19px] font-extrabold tabular-nums leading-tight">
-          № {no ? String(no).padStart(6, '0') : '________'}
+        <div className="flex items-center gap-[1.5mm]">
+          <span className="text-[13px] font-extrabold">Өдрийн №</span><Boxes n={2} />
         </div>
       </header>
 
-      <div className="mt-[2.5mm] grid grid-cols-2 gap-[3mm]">
-        <div className="border border-black p-[2mm]">
-          <div className="flex items-center gap-[2mm] text-[13px] font-extrabold"><Tick /> VICTORY CAR</div>
-          <div className="mt-[2mm] flex items-center gap-[2mm] text-[9.5px] leading-tight">
-            <span>Арлын дугаарын<br />сүүлийн 4 орон</span>
-            <Boxes n={4} />
-          </div>
-        </div>
-        <div className="border border-black p-[2mm]">
-          <div className="flex items-center gap-[2mm] text-[13px] font-extrabold">
-            <Tick /> БУСАД
-            <Field label="Улсын дугаар" className="ml-[2mm] flex-1 font-normal" />
-          </div>
-          <div className="mt-[2.5mm] flex gap-[2mm]">
-            <Field label="Нэр" className="flex-1" />
-            <Field label="Утас" className="flex-1" />
-          </div>
-        </div>
+      <div className="mt-[3mm] flex items-center gap-[6mm] border border-black p-[2.5mm]">
+        <span className="text-[14px] font-extrabold">VICTORY CAR</span>
+        <span className="flex items-center gap-[2mm] text-[9.5px] leading-tight">
+          <span>Арлын дугаарын<br />сүүлийн 4 орон</span>
+          <Boxes n={4} />
+        </span>
+        <Field label="Машины марк, загвар" className="flex-1" />
       </div>
-      <Field label="Машины марк, загвар" className="mt-[2mm]" />
 
       <table className="mt-[3mm] w-full border-collapse text-[10px]">
         <thead>
@@ -89,20 +77,17 @@ export function Slip({ no }: { no: number | null }) {
         </tbody>
       </table>
 
-      <div className="mt-auto flex gap-[8mm]">
-        <Field label="Засварчин (гарын үсэг)" className="flex-1" />
-        <Field label="Хүлээн авсан (гарын үсэг)" className="flex-1" />
-      </div>
+      <Field label="Засвар хариуцсан ажилтан (гарын үсэг)" className="mt-auto w-[110mm]" />
     </section>
   );
 }
 
 /** One A4 sheet: two slips and the line to cut along. */
-export function SlipSheet({ first }: { first: number | null }) {
+export function SlipSheet() {
   return (
     <article className="window-card relative mx-auto h-[297mm] w-[210mm] break-after-page overflow-hidden bg-white shadow-sm ring-1 ring-gray-200 last:break-after-auto print:shadow-none print:ring-0">
-      <Slip no={first} />
-      <Slip no={first ? first + 1 : null} />
+      <Slip />
+      <Slip />
       <span className="absolute left-0 top-[148.5mm] w-full border-t border-dashed border-gray-500" />
     </article>
   );

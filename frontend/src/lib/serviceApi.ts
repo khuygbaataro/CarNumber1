@@ -5,6 +5,7 @@ export interface ServiceInvoice {
   _id: string;
   status: 'unpaid' | 'paid' | 'void';
   slipNo: number;
+  dayNo?: number | null;
   chassis: string;
   last4: string;
   carName: string;
@@ -66,8 +67,6 @@ export const serviceApi = {
   saveBank: (b: Pick<Bank, 'bankName' | 'accountNumber' | 'accountHolder'>) => json<Bank>('/settings', 'PUT', b),
   contacts: () => json<Contact[]>('/contacts'),
   setRole: (id: string, role: Role) => json<Contact>('/contacts', 'PATCH', { id, role }),
-  lastSlip: () => json<{ last: number }>('/slips'),
-  reserve: (sheets: number) => json<{ first: number; last: number }>('/slips', 'POST', { sheets }),
   excel: async (query: string) => {
     const blob = await (await call(`/export?${query}`)).blob();
     const url = URL.createObjectURL(blob);

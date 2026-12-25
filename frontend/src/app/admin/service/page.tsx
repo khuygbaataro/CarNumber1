@@ -202,7 +202,10 @@ export default function ServicePage() {
                           <input type="checkbox" aria-label={`${slip(v.slipNo)} сонгох`} checked={picked.has(v._id)} onChange={() => toggle(v._id)} />
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 tabular-nums">{v.serviceDate}</td>
+                      <td className="whitespace-nowrap px-3 py-3 tabular-nums">
+                        {v.serviceDate}
+                        {v.dayNo ? <div className="text-xs text-gray-500">өдрийн №{v.dayNo}</div> : null}
+                      </td>
                       <td className="px-3 py-3">
                         <div className="font-semibold text-gray-900">{car(v)}</div>
                         <div className="text-xs text-gray-500">{slip(v.slipNo)}</div>
