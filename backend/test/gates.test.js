@@ -126,3 +126,36 @@ test('passing a gate is never described as a loan being possible', () => {
     assert.doesNotMatch(m, /урьдчилгаа/i, `talked about the down payment: ${m}`);
   }
 });
+
+/* ------------------------------------------------------------------ *
+ * The rule the showroom asked to have checked carefully
+ * ------------------------------------------------------------------ */
+
+const overdue = (creditor) => ({ creditor, classification: 'Хугацаа хэтэрсэн' });
+
+test('an overdue phone bill never stops the file, whichever operator', () => {
+  const operators = [
+    'Юнител ХХК', 'Мобиком корпораци ХХК', 'Юнивишн ХХК',
+    'Скаймедиа ХХК', 'Скайтел ХХК', 'Жи-Мобайл ХХК',
+  ];
+  for (const name of operators) {
+    const v = decideCib([overdue(name)], true);
+    assert.equal(v.state, 'pass', `${name} wrongly blocked`);
+  }
+  // Several at once is still only phone bills.
+  assert.equal(decideCib(operators.map(overdue), true).state, 'pass');
+});
+
+test('an overdue bank loan stops before the economist ever sees it', () => {
+  for (const name of ['ХААН БАНК', 'Голомт банк', 'ХасБанк', 'Төрийн банк', 'TDB']) {
+    const v = decideCib([overdue(name)], true);
+    assert.equal(v.state, 'fail', `${name} did not stop the file`);
+  }
+});
+
+test('one bank line among phone bills is still a bank line', () => {
+  const v = decideCib([overdue('Юнител ХХК'), overdue('ХААН БАНК')], true);
+  assert.equal(v.state, 'fail');
+  assert.match(v.message, /ХААН БАНК/);
+  assert.doesNotMatch(v.message, /Юнител/, 'named a phone bill as the reason');
+});

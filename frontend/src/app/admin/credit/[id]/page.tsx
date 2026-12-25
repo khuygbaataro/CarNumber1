@@ -10,6 +10,7 @@ import {
   CreditUnderwriting,
   Gate,
   CreditReview,
+  CreditScreeningLoan,
   CreditStatus,
 } from '@/types';
 import {
@@ -244,81 +245,88 @@ export default function AdminCreditDetailPage({
           {/* --- what the gates read, before anybody typed anything --- */}
           {app.screening && app.screening.cib.state !== 'none' && (
             <Panel title={t.admin.credit.autoTitle}>
+              {/* The score first: it is the one number the office asks for. */}
               <ScreenVerdict
-                label={t.admin.credit.autoCib}
-                state={app.screening.cib.state}
-                message={app.screening.cib.message}
-                detail={app.screening.cib.detail}
+                label={t.admin.credit.autoScore}
+                state={app.screening.score.state}
+                message={app.screening.score.message}
+                detail={app.screening.score.detail}
+                figure={
+                  app.screening.score.value == null
+                    ? undefined
+                    : String(app.screening.score.value)
+                }
+                note={app.screening.score.band}
+                flag={app.screening.score.declared ? t.admin.credit.autoDeclared : undefined}
               />
 
-              {!!app.screening.cib.loans?.length && (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-                        <th className="pb-1.5 pr-3 font-medium">{t.admin.credit.autoCreditor}</th>
-                        <th className="pb-1.5 pr-3 font-medium">{t.admin.credit.autoClass}</th>
-                        <th className="pb-1.5 pr-3 text-right font-medium">
-                          {t.admin.credit.autoAmount}
-                        </th>
-                        <th className="pb-1.5 text-right font-medium">{t.admin.credit.autoState}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {app.screening.cib.loans.map((l, i) => (
-                        <tr key={i} className={l.bad && !l.closed ? 'bg-red-50/60' : undefined}>
-                          <td className="py-1.5 pr-3 font-medium text-ink">{l.creditor}</td>
-                          <td className="py-1.5 pr-3 text-gray-600">{l.classification || '—'}</td>
-                          <td className="py-1.5 pr-3 text-right tabular-nums text-gray-600">
-                            {l.amount == null ? '—' : `${l.amount.toLocaleString('en-US')}₮`}
-                          </td>
-                          <td className="py-1.5 text-right">
-                            {l.closed ? (
-                              <span className="text-xs text-gray-400">
-                                {t.admin.credit.autoClosed}
-                              </span>
-                            ) : l.bad ? (
-                              <span className="text-xs font-semibold text-red-600">
-                                {l.overdueDays
-                                  ? t.admin.credit.autoOverdueDays(l.overdueDays)
-                                  : t.admin.credit.autoOverdue}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-emerald-600">
-                                {t.admin.credit.autoOpen}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="mt-4 border-t border-gray-100 pt-4">
+              {/* Then the reference, in summary before in detail. */}
+              <div className="mt-4">
                 <ScreenVerdict
-                  label={t.admin.credit.autoScore}
-                  state={app.screening.score.state}
-                  message={app.screening.score.message}
-                  detail={app.screening.score.detail}
+                  label={t.admin.credit.autoCib}
+                  state={app.screening.cib.state}
+                  message={app.screening.cib.message}
+                  detail={app.screening.cib.detail}
                 />
-                {app.screening.score.value != null && (
-                  <p className="mt-2 flex items-baseline gap-2">
-                    <span className="text-3xl font-bold tabular-nums text-ink">
-                      {app.screening.score.value}
-                    </span>
-                    {app.screening.score.band && (
-                      <span className="text-sm text-gray-600">{app.screening.score.band}</span>
-                    )}
-                    {app.screening.score.declared && (
-                      <span className="badge bg-amber-100 text-amber-800">
-                        {t.admin.credit.autoDeclared}
-                      </span>
-                    )}
-                  </p>
-                )}
               </div>
+
+              {!!app.screening.cib.loans?.length &&
+                (() => {
+                  const loans = app.screening!.cib.loans!;
+                  const bad = loans.filter((l) => l.bad && !l.closed);
+                  const closed = loans.filter((l) => l.closed);
+                  const counts = [
+                    [t.admin.credit.autoTotal, loans.length],
+                    [t.admin.credit.autoOpen, loans.length - closed.length],
+                    [t.admin.credit.autoClosed, closed.length],
+                    [t.admin.credit.autoOverdue, bad.length],
+                  ] as const;
+                  return (
+                    <>
+                      <dl className="mt-3 grid grid-cols-4 gap-2">
+                        {counts.map(([label, n], i) => (
+                          <div
+                            key={label}
+                            className={`rounded-lg px-2 py-2 text-center ${
+                              i === 3 && n > 0 ? 'bg-red-50' : 'bg-gray-50'
+                            }`}
+                          >
+                            <dt className="text-[11px] leading-tight text-gray-500">{label}</dt>
+                            <dd
+                              className={`mt-0.5 text-lg font-bold tabular-nums ${
+                                i === 3 && n > 0 ? 'text-red-600' : 'text-ink'
+                              }`}
+                            >
+                              {n}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+
+                      {bad.length === 0 ? (
+                        <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                          {t.admin.credit.autoNoBad}
+                        </p>
+                      ) : (
+                        <div className="mt-3">
+                          <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-red-600">
+                            {t.admin.credit.autoBadTitle}
+                          </p>
+                          <LoanTable rows={bad} />
+                        </div>
+                      )}
+
+                      <details className="group mt-3">
+                        <summary className="cursor-pointer list-none text-sm font-medium text-brand-ink hover:underline">
+                          {t.admin.credit.autoAllLoans(loans.length)}
+                        </summary>
+                        <div className="mt-2">
+                          <LoanTable rows={loans} />
+                        </div>
+                      </details>
+                    </>
+                  );
+                })()}
             </Panel>
           )}
 
@@ -719,11 +727,17 @@ function ScreenVerdict({
   state,
   message,
   detail,
+  figure,
+  note,
+  flag,
 }: {
   label: string;
   state: string;
   message: string;
   detail?: string;
+  figure?: string;
+  note?: string;
+  flag?: string;
 }) {
   const tone =
     state === 'pass'
@@ -734,8 +748,61 @@ function ScreenVerdict({
   return (
     <div className={`rounded-xl border px-3.5 py-2.5 ${tone}`}>
       <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{label}</p>
-      <p className="mt-0.5 text-sm leading-relaxed">{message}</p>
+      {figure && (
+        <p className="mt-1 flex flex-wrap items-baseline gap-2">
+          <span className="text-4xl font-bold leading-none tabular-nums">{figure}</span>
+          {note && <span className="text-sm opacity-80">{note}</span>}
+          {flag && (
+            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-semibold">
+              {flag}
+            </span>
+          )}
+        </p>
+      )}
+      <p className="mt-1 text-sm leading-relaxed">{message}</p>
       {detail && <p className="mt-1 text-xs opacity-75">{detail}</p>}
+    </div>
+  );
+}
+
+/** The reference's lines, as the reader found them. */
+function LoanTable({ rows }: { rows: CreditScreeningLoan[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
+            <th className="pb-1.5 pr-3 font-medium">{t.admin.credit.autoCreditor}</th>
+            <th className="pb-1.5 pr-3 font-medium">{t.admin.credit.autoClass}</th>
+            <th className="pb-1.5 pr-3 text-right font-medium">{t.admin.credit.autoAmount}</th>
+            <th className="pb-1.5 text-right font-medium">{t.admin.credit.autoState}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {rows.map((l, i) => (
+            <tr key={i} className={l.bad && !l.closed ? 'bg-red-50/60' : undefined}>
+              <td className="py-1.5 pr-3 font-medium text-ink">{l.creditor}</td>
+              <td className="py-1.5 pr-3 text-gray-600">{l.classification || '—'}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-600">
+                {l.amount == null ? '—' : `${l.amount.toLocaleString('en-US')}₮`}
+              </td>
+              <td className="py-1.5 text-right">
+                {l.closed ? (
+                  <span className="text-xs text-gray-400">{t.admin.credit.autoClosed}</span>
+                ) : l.bad ? (
+                  <span className="text-xs font-semibold text-red-600">
+                    {l.overdueDays
+                      ? t.admin.credit.autoOverdueDays(l.overdueDays)
+                      : t.admin.credit.autoOverdue}
+                  </span>
+                ) : (
+                  <span className="text-xs text-emerald-600">{t.admin.credit.autoOpen}</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

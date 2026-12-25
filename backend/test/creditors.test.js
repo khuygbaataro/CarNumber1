@@ -102,3 +102,32 @@ test('a bank written in Latin is still a bank', () => {
     assert.equal(classifyCreditor(name), 'bank', `missed a bank: ${name}`);
   }
 });
+
+/**
+ * The showroom's telecom rule, spelled out.
+ *
+ * "Мобиком, Юнител, Юнивишн, Скаймедиа, Скайтел, Жи-Мобайл гэх мэт байвал
+ * энэ асуудалгүй гэж үзэж болно." A bureau reference writes these names a
+ * dozen ways, and getting one wrong turns a real customer away for a phone
+ * bill — the exact outcome the rule exists to prevent. So every spelling
+ * anybody has been seen to use is pinned here.
+ */
+test('every mobile operator the showroom named is read as telecom', () => {
+  const spellings = [
+    'Юнител ХХК', 'Unitel LLC', 'ЮНИТЕЛ',
+    'Мобиком корпораци ХХК', 'Mobicom Corporation', 'МОБИКОМ КОРПОРАЦИ',
+    'Юнивишн ХХК', 'Юнивижн', 'Univision LLC',
+    'Скаймедиа ХХК', 'Скай Медиа', 'SkyMedia',
+    'Скайтел ХХК', 'Skytel', 'СКАЙТЕЛ',
+    'Жи-Мобайл ХХК', 'G-Mobile', 'Жи мобайл ХХК', 'ЖИ МОБАЙЛ',
+  ];
+  for (const name of spellings) {
+    assert.equal(classifyCreditor(name), 'telecom', `not telecom: ${name}`);
+  }
+});
+
+test('a lender nobody recognises is never guessed either way', () => {
+  for (const name of ['Хурдан Зээл ХХК', 'Шинэ Санхүү', 'Acme Finance']) {
+    assert.equal(classifyCreditor(name), 'unknown', `guessed at: ${name}`);
+  }
+});

@@ -89,7 +89,24 @@ const createApplication = async (req, res, next) => {
     let screening = null;
     let declaredUnderwriting;
     const screeningId = String(body.screeningId || '');
-    if (screeningId) {
+    /**
+     * A request with no screening is not a request.
+     *
+     * This endpoint is public and rate-limited, nothing more. While the
+     * screening was optional, a direct POST with the field left out walked
+     * straight past both gates and landed on the economist's list — which
+     * is the one outcome the showroom asked to be impossible: "хэвийн бус
+     * ангилалтай зээл байсан бол шууд наана нь зогсоож, эдийн засагч руу
+     * ирэхгүй". The gates are only a rule if they cannot be skipped.
+     *
+     * The older form and chat components in the repository do not send
+     * this. Neither is reachable from the site; if either is put back, it
+     * has to walk the gates first, like everyone else.
+     */
+    if (!screeningId) {
+      throw new ApiError(400, 'Шалгалт хийгдээгүй байна. Эхнээс нь дахин эхлүүлнэ үү.');
+    }
+    {
       screening = await CreditScreening.findOne({ sessionId: screeningId }).catch(() => null);
       if (!screening) throw new ApiError(404, 'Шалгалтын сесс олдсонгүй.');
       if (screening.submittedReference) {

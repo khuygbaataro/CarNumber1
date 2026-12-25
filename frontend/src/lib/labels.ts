@@ -794,6 +794,10 @@ export const t = {
       autoOverdue: 'Хугацаа хэтэрсэн',
       autoOverdueDays: (d: number) => `${d} хоног хэтэрсэн`,
       autoDeclared: 'Гараар бичсэн',
+      autoTotal: 'Нийт зээл',
+      autoNoBad: 'Хэвийн бус ангилалтай, төлөгдөөгүй зээл илрээгүй.',
+      autoBadTitle: 'Хэвийн бус ангилалтай зээл',
+      autoAllLoans: (n: number) => `Бүх ${n} зээлийг харах`,
       noDocuments: 'Баримт хавсаргаагүй байна.',
       open: 'Нээх',
       linkNote: (minutes: number) =>
