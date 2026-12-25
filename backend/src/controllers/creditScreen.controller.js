@@ -257,10 +257,16 @@ const screenScore = async (req, res, next) => {
     }
 
     const policy = await policyOf();
+    /**
+     * No floor set is not an error for the buyer to see.
+     *
+     * The showroom's rule for an unconfigured policy is "үр дүн гаргахгүй,
+     * хүсэлтийг эдийн засагчид шилжүүл" — produce no result, pass it to the
+     * economist. decideScore already answers `review` to a floor of NaN, so
+     * the gate is simply let through to it rather than the buyer meeting a
+     * 503 on a step they did nothing wrong at.
+     */
     const floor = Number(policy.minScore);
-    if (!Number.isFinite(floor)) {
-      throw new ApiError(503, 'Зээлийн бодлого бүрэн тохируулаагүй байна.');
-    }
 
     const buf = decodeFile(req.body);
     const originalName = String(req.body?.originalName || '').trim().slice(0, 200);
