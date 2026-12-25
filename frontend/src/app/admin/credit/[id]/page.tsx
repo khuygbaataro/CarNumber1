@@ -574,14 +574,14 @@ export default function AdminCreditDetailPage({
           )}
 
           {/* --- the maths, once there is any --- */}
+          {/* A panel whose only content was a complaint that the credit
+              policy had not been filled in. The economist knows what they
+              have not set; a heading over that sentence was noise. It
+              appears when there is a chain to show or something to warn
+              about, and otherwise not at all. */}
+          {(!!app.review?.steps?.length || !!app.warnings?.length) && (
           <Panel title={t.admin.credit.reviewTitle}>
-            {app.review?.steps?.length ? (
-              <Chain review={app.review} />
-            ) : (
-              <p className="text-sm text-gray-500">
-                {app.review?.note || app.analysisNote || t.admin.credit.noAssessment}
-              </p>
-            )}
+            {!!app.review?.steps?.length && <Chain review={app.review} />}
             {app.warnings?.length > 0 && (
               <div className="mt-4 rounded-xl bg-amber-50 p-3 ring-1 ring-amber-200">
                 <p className="text-xs font-bold uppercase tracking-wide text-amber-800">
@@ -595,6 +595,7 @@ export default function AdminCreditDetailPage({
               </div>
             )}
           </Panel>
+          )}
 
           {/* --- what the buyer actually said, when they used the chat --- */}
           {app.transcript && app.transcript.length > 0 && (
