@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { t } from '@/lib/labels';
-import CreditChat from './CreditChat';
 
 /**
  * The way into the online credit check, from under the price on a car page.
@@ -18,11 +17,13 @@ import CreditChat from './CreditChat';
  * promise anything, and saying it here is cheaper than saying it on the
  * phone to somebody who arrived expecting nothing down.
  *
- * Two ways in from here, deliberately. The assistant opens in place, under
- * the car, because that is where somebody is actually standing when the
- * question occurs to them and walking them off to a four-step form loses
- * most of them. The form stays for anybody who would rather fill in boxes
- * than talk, and both end on the same desk.
+ * One way in, on purpose. The conversational assistant was taken off this
+ * page for the time being: the showroom wants the three checks walked in
+ * their own order, one window at a time, because a chat that wanders can
+ * reach the end without the bureau reference and the whole point of the
+ * order is that a bank arrear stops things before anybody uploads six
+ * months of statements. The chat's code is still in the repository and can
+ * come back beside this button when it is wanted.
  */
 export default function CreditCheckButton({ vehicleId }: { vehicleId: string }) {
   const [zeroDown, setZeroDown] = useState(false);
@@ -49,13 +50,9 @@ export default function CreditCheckButton({ vehicleId }: { vehicleId: string }) 
         </span>
       </label>
 
-      <div className="mt-4 space-y-2.5">
-        <CreditChat vehicleId={vehicleId} wantsZeroDown={zeroDown} />
-
-        <button type="button" onClick={go} className="btn-ghost w-full text-sm">
-          {t.credit.cta}
-        </button>
-      </div>
+      <button type="button" onClick={go} className="btn-primary mt-4 w-full">
+        {t.credit.cta}
+      </button>
 
       <p className="mt-2.5 text-center text-xs leading-relaxed text-gray-500">
         {t.credit.ctaNote}

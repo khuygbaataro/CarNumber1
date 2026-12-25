@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import CreditForm from '@/components/public/CreditForm';
+import CreditGate from '@/components/public/CreditGate';
 import { getVehicle, getSettingsSafe } from '@/lib/api';
 import { formatPrice, formatYear } from '@/lib/format';
 import { telHref, primaryPhone } from '@/lib/contact';
@@ -61,6 +61,10 @@ export default async function CreditPage({ params, searchParams }: Props) {
           {title} · <span className="font-semibold">{formatPrice(vehicle.price)}</span>
         </p>
 
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-gray-600">
+          {t.credit.gate.intro}
+        </p>
+
         {blocked ? (
           <div className="card mt-6 p-6 text-center">
             <p className="font-medium text-ink">{blocked}</p>
@@ -71,10 +75,9 @@ export default async function CreditPage({ params, searchParams }: Props) {
             )}
           </div>
         ) : (
-          <CreditForm
+          <CreditGate
             vehicleId={vehicleId}
             vehicleName={title}
-            termOptions={settings.loan?.termOptions ?? [12, 24, 36]}
             zeroDown={zero === '1'}
             phone={settings.contact?.phone ?? ''}
           />

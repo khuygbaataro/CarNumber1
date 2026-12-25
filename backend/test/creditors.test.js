@@ -93,3 +93,12 @@ test('a plain list of names works as well as rows', () => {
   assert.equal(summary.telecomOnly, true);
   assert.equal(summary.rows.length, 2);
 });
+
+test('a bank written in Latin is still a bank', () => {
+  // A reference, or a model transliterating one, may spell these either
+  // way. The gate rests entirely on this call being right, and a bank that
+  // reads as `unknown` quietly becomes a review instead of a stop.
+  for (const name of ['Khaan Bank', 'Khan bank', 'Golomt Bank', 'XacBank', 'TDB']) {
+    assert.equal(classifyCreditor(name), 'bank', `missed a bank: ${name}`);
+  }
+});

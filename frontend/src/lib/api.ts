@@ -210,6 +210,86 @@ export interface CreditApplicationPayload {
   activity?: string;
   declaredArrears?: string;
   transcript?: { role: string; content: string }[];
+  /** Ties the form back to the gates it passed. */
+  screeningId?: string;
+}
+
+// --- The gates ---
+
+/** What a gate decided. Written by the server; the browser only displays it. */
+export type GateState = 'none' | 'pass' | 'fail' | 'review';
+
+export interface ScreeningView {
+  sessionId: string;
+  /** Which window is open now: 2 the reference, 3 the score, 4 the rest. */
+  step: number;
+  cib: { state: GateState; message: string };
+  score: { state: GateState; message: string; value: number | null };
+  /** True once a gate turned this down. Nothing further opens. */
+  blocked: boolean;
+}
+
+const screenCall = async (path: string, body: unknown): Promise<ScreeningView> => {
+  const res = await fetch(`${API_URL}/credit/screen/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Алдаа гарлаа');
+  return json.data as ScreeningView;
+};
+
+/** Step 1. Opens a screening and gets back the id the rest of it hangs on. */
+export const startScreening = (body: {
+  vehicleId: string;
+  name: string;
+  phone: string;
+  consent: boolean;
+  wantsZeroDown: boolean;
+}) => screenCall('start', body);
+
+/**
+ * The bytes of a gate document, as base64.
+ *
+ * These two files go through the API rather than straight to Cloudinary,
+ * because the server has to read them to decide the gate anyway. A bureau
+ * reference is a page or two and fits inside a serverless request; the
+ * six-month statement does not, and keeps the direct upload above.
+ */
+const toBase64 = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Файлыг уншиж чадсангүй'));
+    reader.readAsDataURL(file);
+  });
+
+/** Step 2 — the bureau reference. */
+export async function screenCib(sessionId: string, file: File) {
+  return screenCall('cib', {
+    sessionId,
+    originalName: file.name,
+    fileBase64: await toBase64(file),
+  });
+}
+
+/** Step 3 — the rating score. `declaredScore` is only a fallback. */
+export async function screenScore(
+  sessionId: string,
+  file: File,
+  declaredScore?: number | null
+) {
+  return screenCall('score', {
+    sessionId,
+    originalName: file.name,
+    declaredScore: declaredScore ?? null,
+    fileBase64: await toBase64(file),
+  });
 }
 
 /**

@@ -182,8 +182,36 @@ const destroyDocument = async (publicId) => {
   }
 };
 
+/**
+ * Puts a gate document into the same private folder, from the server.
+ *
+ * The signed direct upload above exists because six months of statements do
+ * not fit through a serverless request. A bureau reference is a page or two
+ * and does fit, and the server has to hold the bytes anyway to read them —
+ * so for those two files the round trip through the browser buys nothing,
+ * and this stores them directly instead.
+ */
+const storeScreeningFile = (buffer, kind) =>
+  new Promise((resolve, reject) => {
+    if (!KINDS.has(kind)) return reject(new ApiError(400, 'Баримтын төрөл буруу.'));
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        public_id: mintPublicId(kind),
+        resource_type: RESOURCE_TYPE,
+        type: 'authenticated',
+        overwrite: false,
+      },
+      (error, result) => {
+        if (error || !result) return reject(error || new Error('upload failed'));
+        resolve({ publicId: result.public_id, bytes: result.bytes, format: result.format || '' });
+      }
+    );
+    stream.end(buffer);
+  });
+
 module.exports = {
   createUploadSignature,
+  storeScreeningFile,
   confirmDocument,
   downloadUrl,
   destroyDocument,

@@ -3,6 +3,7 @@ const CreditApplication = require('../models/CreditApplication');
 const { EMPLOYMENT, STATUS } = require('../models/CreditApplication');
 const Vehicle = require('../models/Vehicle');
 const Settings = require('../models/Settings');
+const CreditScreening = require('../models/CreditScreening');
 const ApiError = require('../utils/ApiError');
 const { isPolicyComplete } = require('../utils/downPayment');
 const { isSector } = require('../utils/sectors');
@@ -74,6 +75,35 @@ const createApplication = async (req, res, next) => {
     const settings = await Settings.getSingleton();
     const policy = settings.creditPolicy || {};
     if (!policy.enabled) throw new ApiError(503, 'Онлайн зээлийн судалгаа одоогоор хаалттай байна');
+
+    /**
+     * The gates, enforced here rather than trusted from the browser.
+     *
+     * A screening that the code turned down cannot become an application by
+     * posting the form directly, which is the only thing that makes the
+     * earlier steps a gate rather than a suggestion. A request with no
+     * screening at all is still allowed through — the economist's own desk
+     * is a valid way in, and so is a buyer the showroom walked through by
+     * hand — but it arrives with nothing filled in by the checks.
+     */
+    let screening = null;
+    const screeningId = String(body.screeningId || '');
+    if (screeningId) {
+      screening = await CreditScreening.findOne({ sessionId: screeningId }).catch(() => null);
+      if (!screening) throw new ApiError(404, 'Шалгалтын сесс олдсонгүй.');
+      if (screening.submittedReference) {
+        throw new ApiError(409, 'Энэ хүсэлт аль хэдийн илгээгдсэн байна.');
+      }
+      if (screening.cib.state === 'fail' || screening.score.state === 'fail') {
+        throw new ApiError(403, 'Шалгалтыг давж чадаагүй тул хүсэлт илгээх боломжгүй.');
+      }
+      if (screening.cib.state === 'none' || screening.score.state === 'none') {
+        throw new ApiError(409, 'Шалгалтын алхмуудыг дуусгана уу.');
+      }
+      if (String(screening.vehicleId) !== String(vehicle._id)) {
+        throw new ApiError(409, 'Шалгалт өөр машин дээр хийгдсэн байна.');
+      }
+    }
 
     // --- what they told us ---
     const employment = EMPLOYMENT.includes(body.employment) ? body.employment : 'other';

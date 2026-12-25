@@ -31,11 +31,11 @@ const TELECOM = [
 
 /** Banks and lenders. Overdue here stops the file. */
 const BANKS = [
-  'хаан', 'khan',
+  'хаан', 'khan', 'khaan',
   'голомт', 'golomt',
   'худалдаа хөгжил', 'худалдаа хөгжлийн', 'ххб', 'tdb', 'trade and development',
-  'төрийн банк', 'state bank',
-  'хас', 'xacbank', 'xac',
+  'төрийн банк', 'state bank', 'turiin', 'toriin',
+  'хас', 'xacbank', 'xac', 'khas',
   'капитрон', 'capitron',
   'ариг', 'arig',
   'богд', 'bogd',

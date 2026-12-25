@@ -12,6 +12,12 @@ const {
   askAssistant,
   clearAssistant,
 } = require('../controllers/creditAssistant.controller');
+const {
+  startScreening,
+  screenCib,
+  screenScore,
+  getScreening,
+} = require('../controllers/creditScreen.controller');
 const { protect } = require('../middleware/auth.middleware');
 
 const router = express.Router();
@@ -38,6 +44,25 @@ const uploadLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: 'Хэт олон файл илгээлээ. Дараа дахин оролдоно уу.' },
 });
+
+/**
+ * The gates read a document and call a model, so they cost real money and
+ * real seconds. Twelve an hour leaves room for a buyer who picked the wrong
+ * file twice and none for anybody feeding the showroom's key a library.
+ */
+const screenLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Хэт олон удаа шалгууллаа. Дараа дахин оролдоно уу.' },
+});
+
+// public — the four steps, in order
+router.post('/screen/start', applyLimiter, startScreening);
+router.post('/screen/cib', screenLimiter, screenCib);
+router.post('/screen/score', screenLimiter, screenScore);
+router.get('/screen/:sessionId', getScreening);
 
 // public
 router.post('/upload-signature', uploadLimiter, createUploadSignature);
