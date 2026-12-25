@@ -100,6 +100,11 @@ input[type='number'] {
     @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-ink shadow-sm transition hover:bg-brand-hover active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 disabled:opacity-60 disabled:active:scale-100;
   }
 
+  /* For finishing something, where the brand's yellow reads as a warning. */
+  .btn-done {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2 disabled:opacity-60 disabled:active:scale-100;
+  }
+
   .btn-outline {
     @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-brand-tint active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2;
   }

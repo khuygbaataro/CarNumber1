@@ -162,7 +162,7 @@ export default function VoiceInterview({
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
             {v.listening} {seconds}/{MAX_SECONDS}
           </div>
-          <button type="button" className="btn-primary mt-3" onClick={() => void finish()}>
+          <button type="button" className="btn-done mt-3" onClick={() => void finish()}>
             {v.stop}
           </button>
         </div>
