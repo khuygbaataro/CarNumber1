@@ -8,6 +8,8 @@ import {
   getUploadSignature,
   uploadCreditFile,
   createCreditApplication,
+  submitCoBorrower,
+  type CoBorrowerInvite,
   type ScreeningView,
   type CreditDocumentRef,
 } from '@/lib/api';
@@ -97,6 +99,16 @@ interface Props {
   vehicleName: string;
   zeroDown: boolean;
   phone: string;
+  /** What they wrote under the price. Zero is a real answer. */
+  down?: number;
+  price?: number;
+  /**
+   * Set when this is the second borrower's own walk, opened from the link
+   * the first one passed on. The same four gates, attached at the end to
+   * the request that invited them instead of starting one of their own.
+   */
+  coBorrowerToken?: string;
+  invitedBy?: string;
 }
 
 /** The file row, the same in three places. */
@@ -243,12 +255,27 @@ function Verdict({ state, message }: { state: string; message: string }) {
   );
 }
 
-export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: Props) {
+export default function CreditGate({
+  vehicleId,
+  vehicleName,
+  zeroDown,
+  phone,
+  down = 0,
+  price = 0,
+  coBorrowerToken = '',
+  invitedBy = '',
+}: Props) {
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [screening, setScreening] = useState<ScreeningView | null>(null);
   const [reference, setReference] = useState('');
+  /**
+   * The invitation, when the down payment turned out to be too thin to
+   * stand alone. Said once, on the screen that follows the form — it is
+   * not stored anywhere the buyer can come back and look it up.
+   */
+  const [invite, setInvite] = useState<CoBorrowerInvite | null>(null);
 
   // step 1
   const [name, setName] = useState('');
@@ -373,14 +400,11 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
         documents.push({ kind: 'statement', publicId: sig.publicId, originalName: f.name });
       }
 
-      const res = await createCreditApplication({
+      const common = {
         screeningId: screening!.sessionId,
-        vehicleId,
         name: name.trim(),
         phone: tel.trim(),
         consent: { given: true, text: t.credit.gate.consent },
-        wantsZeroDown: zeroDown,
-        employment: 'business',
         tenureMonths: Number(tenure),
         // What they say, kept so the economist can hold it against what the
         // statement actually shows. The arithmetic waits for the statement.
@@ -390,26 +414,65 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
         creditScore: screening?.score.value ?? null,
         sector,
         activity: activity.trim(),
-        source: 'form',
+        source: 'form' as const,
         documents,
+      };
+
+      // The second borrower's walk ends on somebody else's request rather
+      // than starting one of their own.
+      if (coBorrowerToken) {
+        await submitCoBorrower(coBorrowerToken, common);
+        setStep(5);
+        return;
+      }
+
+      const res = await createCreditApplication({
+        ...common,
+        vehicleId,
+        wantsZeroDown: zeroDown,
+        employment: 'business',
+        downPayment: down,
       });
       setReference(res.reference);
+      if (res.coBorrower?.required) setInvite(res.coBorrower);
       setStep(5);
     });
 
   /* ------------------------------ done ------------------------------ */
   if (step === 5) {
+    /**
+     * The second borrower has nothing to be given a reference for — they
+     * joined somebody else's request. What they need is the one fact
+     * about what happens next, which is the same fact the first borrower
+     * is waiting on.
+     */
+    if (coBorrowerToken) {
+      return (
+        <div className="card mt-6 p-6 text-center sm:p-8">
+          <p className="text-lg font-bold text-ink">{t.credit.gate.coDoneTitle}</p>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-gray-600">
+            {t.credit.gate.coDoneBody}
+          </p>
+        </div>
+      );
+    }
+
     return (
       <div className="card mt-6 p-6 text-center sm:p-8">
         <p className="text-lg font-bold text-ink">{t.credit.gate.doneTitle}</p>
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-gray-600">
-          {t.credit.gate.doneBody}
+          {invite ? t.credit.gate.doneBodyCo : t.credit.gate.doneBody}
         </p>
         {reference && (
           <p className="mt-4 inline-block rounded-lg bg-brand-tint px-4 py-2 text-sm font-semibold text-brand-ink">
             {t.credit.gate.reference(reference)}
           </p>
         )}
+
+        {/* The house rule, said with the buyer's own figure in it. The
+            link is the whole of what is being asked of them: one person
+            to open it and walk the same three checks. */}
+        {invite?.token && <CoBorrowerLink invite={invite} />}
       </div>
     );
   }
@@ -758,6 +821,53 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
         {t.credit.gate.privacy}
       </p>
       <p className="sr-only">{vehicleName}</p>
+    </div>
+  );
+}
+
+/**
+ * The invitation to pass on.
+ *
+ * Shown rather than sent: the showroom has no way to text a stranger, and
+ * the person being asked to co-sign should hear it from the buyer, not
+ * from us. Built from the address bar so it is right on every environment
+ * this runs in — localhost, a preview, the live site — without a setting
+ * anybody has to remember to change.
+ */
+function CoBorrowerLink({ invite }: { invite: CoBorrowerInvite }) {
+  const [copied, setCopied] = useState(false);
+  const url =
+    typeof window === 'undefined'
+      ? ''
+      : `${window.location.origin}/credit/coborrower/${invite.token}`;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // A browser that refuses the clipboard still shows the address
+      // below, which is the part that matters.
+    }
+  };
+
+  return (
+    <div className="mt-6 rounded-2xl border border-brand-soft bg-brand-tint p-4 text-left sm:p-5">
+      <p className="text-sm font-bold text-brand-ink">{t.credit.gate.coNeedTitle}</p>
+      <p className="mt-1.5 text-sm leading-relaxed text-gray-700">
+        {t.credit.gate.coNeedBody(invite.downPercent ?? 0, invite.floor ?? 0)}
+      </p>
+
+      <p className="mt-4 break-all rounded-lg border border-line bg-white px-3 py-2.5 text-xs text-gray-700">
+        {url}
+      </p>
+
+      <button type="button" onClick={copy} className="btn-primary mt-3 w-full">
+        {copied ? t.credit.gate.coCopied : t.credit.gate.coCopy}
+      </button>
+
+      <p className="mt-2.5 text-xs leading-relaxed text-gray-600">{t.credit.gate.coNeedHint}</p>
     </div>
   );
 }

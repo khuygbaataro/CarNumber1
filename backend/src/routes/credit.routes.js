@@ -2,6 +2,8 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const {
   createApplication,
+  getCoBorrowerInvite,
+  submitCoBorrower,
   listApplications,
   getApplication,
   getDocumentLink,
@@ -103,6 +105,11 @@ router.post(
 router.post('/voice/compose', voiceLimiter, composeVoice);
 
 router.post('/applications', applyLimiter, createApplication);
+
+// The second borrower's invitation. Public, because the person opening it
+// is not the one who filled the form and has no session here.
+router.get('/coborrower/:token', getCoBorrowerInvite);
+router.post('/coborrower/:token', submitCoBorrower);
 
 // the economist's side
 router.get('/applications', protect, listApplications);

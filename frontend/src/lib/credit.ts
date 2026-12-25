@@ -24,6 +24,7 @@ export const CREDIT_STATUSES: CreditStatus[] = ['new', 'approved', 'declined'];
 
 export const creditStatusLabel = (status: CreditStatus): string =>
   ({
+    coborrower_waiting: t.admin.credit.statusCoWaiting,
     new: t.admin.credit.statusNew,
     reviewing: t.admin.credit.statusReviewing,
     needs_documents: t.admin.credit.statusNeedsDocuments,
@@ -40,6 +41,9 @@ export const creditStatusLabel = (status: CreditStatus): string =>
  */
 export const creditStatusClass = (status: CreditStatus): string =>
   ({
+    // Waiting on somebody outside the building. Amber, like the other
+    // state where the file cannot move until a person sends something.
+    coborrower_waiting: 'bg-amber-100 text-amber-800',
     new: 'bg-brand-soft text-brand-ink',
     reviewing: 'bg-blue-100 text-blue-800',
     needs_documents: 'bg-amber-100 text-amber-800',

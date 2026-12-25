@@ -190,7 +190,29 @@ const calculateDownPayment = ({
   };
 };
 
+/**
+ * The house rule on a thin down payment, on its own and testable.
+ *
+ * Not arithmetic about whether the loan works — the assessment does that
+ * from income and the statement. This is a rule of the showroom's: under
+ * a given share of the price, a second borrower signs, whatever the
+ * figures say. It is kept apart from the assessment for exactly that
+ * reason, so nobody later mistakes it for a calculation.
+ *
+ * A floor of zero, or none set, means the house is not asking.
+ */
+const coBorrowerRequired = ({ price, downPayment, floorPercent }) => {
+  const p = Number(price);
+  const d = Number(downPayment);
+  const floor = Number(floorPercent);
+  if (!Number.isFinite(p) || p <= 0) return false;
+  if (!Number.isFinite(floor) || floor <= 0) return false;
+  const paid = Number.isFinite(d) && d > 0 ? Math.min(d, p) : 0;
+  return (paid / p) * 100 < floor;
+};
+
 module.exports = {
+  coBorrowerRequired,
   calculateDownPayment,
   isPolicyComplete,
   STEP,

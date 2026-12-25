@@ -206,7 +206,11 @@ export default async function VehicleDetailPage({ params }: Props) {
                   never on a sold car — a form that ends in "this one has
                   gone" is worse than no form. */}
               {settings.creditPolicy?.enabled && (
-                <CreditCheckButton vehicleId={vehicle._id} />
+                <CreditCheckButton
+                  vehicleId={vehicle._id}
+                  price={vehicle.price}
+                  down={downAmount}
+                />
               )}
             </>
           )}

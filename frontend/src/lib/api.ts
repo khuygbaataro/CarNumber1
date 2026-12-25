@@ -196,6 +196,8 @@ export interface CreditApplicationPayload {
   phone: string;
   consent: { given: boolean; text: string };
   wantsZeroDown: boolean;
+  /** What they put under the price on the car page. Zero is a real answer. */
+  downPayment?: number;
   employment: string;
   tenureMonths: number;
   monthlyIncome: number;
@@ -361,9 +363,21 @@ export function uploadCreditFile(
 }
 
 /** Submits the application. Comes back with a reference number, nothing else. */
+/**
+ * What comes back when the down payment is too thin for the house rule:
+ * the token for the second borrower's link, and the figures behind the
+ * demand so the buyer is told why rather than just told.
+ */
+export interface CoBorrowerInvite {
+  required: boolean;
+  token?: string;
+  downPercent?: number;
+  floor?: number;
+}
+
 export async function createCreditApplication(
   payload: CreditApplicationPayload
-): Promise<{ reference: string; id: string }> {
+): Promise<{ reference: string; id: string; coBorrower?: CoBorrowerInvite }> {
   const res = await fetch(`${API_URL}/credit/applications`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -371,7 +385,38 @@ export async function createCreditApplication(
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.message || 'Илгээхэд алдаа гарлаа');
-  return json.data as { reference: string; id: string };
+  return json.data as { reference: string; id: string; coBorrower?: CoBorrowerInvite };
+}
+
+/**
+ * The second borrower's end of the link.
+ *
+ * Reading it tells them which car and who asked — nothing of the first
+ * borrower's file, which they were invited to co-sign, not to read.
+ */
+export async function getCoBorrowerInvite(token: string): Promise<{
+  vehicleId: string;
+  vehicleName: string;
+  invitedBy: string;
+  filled: boolean;
+}> {
+  const res = await fetch(`${API_URL}/credit/coborrower/${token}`, { cache: 'no-store' });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Линк олдсонгүй');
+  return json.data;
+}
+
+export async function submitCoBorrower(
+  token: string,
+  payload: Omit<CreditApplicationPayload, 'vehicleId' | 'wantsZeroDown' | 'employment'>
+): Promise<void> {
+  const res = await fetch(`${API_URL}/credit/coborrower/${token}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Илгээхэд алдаа гарлаа');
 }
 
 /**

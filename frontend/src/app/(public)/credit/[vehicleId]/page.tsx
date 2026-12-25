@@ -9,7 +9,7 @@ import { t } from '@/lib/labels';
 
 interface Props {
   params: Promise<{ vehicleId: string }>;
-  searchParams: Promise<{ zero?: string }>;
+  searchParams: Promise<{ zero?: string; down?: string }>;
 }
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 
 export default async function CreditPage({ params, searchParams }: Props) {
   const { vehicleId } = await params;
-  const { zero } = await searchParams;
+  const { zero, down } = await searchParams;
 
   const [vehicle, settings] = await Promise.all([
     getVehicle(vehicleId).catch(() => null),
@@ -79,6 +79,11 @@ export default async function CreditPage({ params, searchParams }: Props) {
             vehicleId={vehicleId}
             vehicleName={title}
             zeroDown={zero === '1'}
+            /* What they wrote under the price, held against the price here
+               so a hand-edited address cannot promise a down payment
+               larger than the car. */
+            down={Math.max(0, Math.min(Number(down) || 0, vehicle.price))}
+            price={vehicle.price}
             phone={settings.contact?.phone ?? ''}
           />
         )}

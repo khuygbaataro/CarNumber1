@@ -1,7 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { calculateDownPayment, isPolicyComplete } = require('../src/utils/downPayment');
+const {
+  calculateDownPayment,
+  coBorrowerRequired,
+  isPolicyComplete,
+} = require('../src/utils/downPayment');
 
 /**
  * The showroom's own limits, as given on 2026-12-24: 45% of income may go to
@@ -178,4 +182,49 @@ test('the same inputs always give the same answer', () => {
   const a = run({ income: 1_750_000, declaredDebt: 120_000, creditScore: 655 });
   const b = run({ income: 1_750_000, declaredDebt: 120_000, creditScore: 655 });
   assert.deepEqual(a, b);
+});
+
+/* ---------------- the house rule on a thin down payment ---------------- */
+
+test('a down payment under the floor calls for a second borrower', () => {
+  // 10% of 30,000,000 against a floor of 20%.
+  assert.equal(
+    coBorrowerRequired({ price: 30_000_000, downPayment: 3_000_000, floorPercent: 20 }),
+    true
+  );
+});
+
+test('a down payment on the floor does not', () => {
+  // Exactly 20% is not "under 20%". A rule written as "20-оос доош" has
+  // to let the person who put down exactly a fifth through.
+  assert.equal(
+    coBorrowerRequired({ price: 30_000_000, downPayment: 6_000_000, floorPercent: 20 }),
+    false
+  );
+});
+
+test('nothing down always calls for one', () => {
+  assert.equal(coBorrowerRequired({ price: 30_000_000, downPayment: 0, floorPercent: 20 }), true);
+});
+
+test('a floor of zero means the house is not asking', () => {
+  assert.equal(coBorrowerRequired({ price: 30_000_000, downPayment: 0, floorPercent: 0 }), false);
+  assert.equal(
+    coBorrowerRequired({ price: 30_000_000, downPayment: 0, floorPercent: null }),
+    false
+  );
+});
+
+test('a down payment larger than the car counts as the whole car', () => {
+  // A hand-edited address cannot buy its way past the rule, and it
+  // cannot trip it either.
+  assert.equal(
+    coBorrowerRequired({ price: 30_000_000, downPayment: 99_000_000, floorPercent: 20 }),
+    false
+  );
+});
+
+test('no price, no rule', () => {
+  // A car priced at zero is a data problem, not a lending decision.
+  assert.equal(coBorrowerRequired({ price: 0, downPayment: 0, floorPercent: 20 }), false);
 });

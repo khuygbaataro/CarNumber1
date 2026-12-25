@@ -30,6 +30,7 @@ const EMPLOYMENT = [
  * a calculation, and there is not meant to be one.
  */
 const STATUS = [
+  'coborrower_waiting', // хамтран зээлдэгч хүлээгдэж байна
   'new', // шинэ
   'reviewing', // шалгаж байна
   'needs_documents', // нэмэлт материал хэрэгтэй
@@ -141,6 +142,47 @@ const creditApplicationSchema = new mongoose.Schema(
       default: [],
     },
     wantsZeroDown: { type: Boolean, default: false },
+
+    /**
+     * What the buyer says they will put down, in tugrik.
+     *
+     * The field arrives filled with the figure the car page quotes and the
+     * buyer may change it, zero included. It is their intention, not a
+     * term — but it decides whether the house's co-borrower rule applies,
+     * so it is kept as given rather than recomputed from a percentage.
+     */
+    downPayment: { type: Number, default: 0, min: 0 },
+
+    /**
+     * The second borrower, when the down payment is too small to stand on
+     * its own.
+     *
+     * The link is a secret of its own rather than a signed ticket: it has
+     * to survive until somebody who is not at this computer gets round to
+     * filling it in, and it has to be possible to take it away again.
+     * Clearing the token is how an invitation is withdrawn.
+     */
+    coBorrower: {
+      required: { type: Boolean, default: false },
+      token: { type: String, default: '', index: true },
+      invitedAt: { type: Date, default: null },
+      filledAt: { type: Date, default: null },
+      fullName: { type: String, default: '' },
+      phone: { type: String, default: '' },
+      sector: { type: String, default: '' },
+      activity: { type: String, default: '' },
+      tenureMonths: { type: Number, default: 0, min: 0 },
+      monthlyIncome: { type: Number, default: 0, min: 0 },
+      monthlyDebt: { type: Number, default: 0, min: 0 },
+      creditScore: { type: Number, default: null },
+      consent: {
+        given: { type: Boolean, default: false },
+        text: { type: String, default: '' },
+        at: { type: Date, default: null },
+      },
+      documents: { type: [documentSchema], default: [] },
+      screening: { type: mongoose.Schema.Types.Mixed, default: null },
+    },
 
     /**
      * How many files the buyer sent that never made it into storage.

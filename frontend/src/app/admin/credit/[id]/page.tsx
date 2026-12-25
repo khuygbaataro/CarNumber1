@@ -249,6 +249,16 @@ export default function AdminCreditDetailPage({
               {app.vehicle.name}
             </Link>
             <p className="mt-1 text-lg font-bold text-ink">{money(app.vehicle.price)}</p>
+            {/* What the buyer said they would put down, against what the
+                car costs. The share is the figure the house rule turns
+                on, so it is spelled out rather than left to be worked
+                out from two numbers. */}
+            <p className="mt-1.5 text-sm text-gray-600">
+              {t.admin.credit.downPayment}: {money(app.downPayment || 0)}
+              {app.vehicle.price > 0
+                ? ` · ${(((app.downPayment || 0) / app.vehicle.price) * 100).toFixed(1)}%`
+                : ''}
+            </p>
             {app.wantsZeroDown && (
               <p className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
                 {t.admin.credit.wantsZeroDown}
@@ -280,6 +290,97 @@ export default function AdminCreditDetailPage({
               />
             </dl>
           </Panel>
+
+          {/* --- the second borrower, when the house rule called for one --- */}
+          {app.coBorrower?.required && (
+            <Panel title={t.admin.credit.coTitle}>
+              {!app.coBorrower.filledAt ? (
+                <>
+                  <p className="text-sm text-amber-800">{t.admin.credit.coWaiting}</p>
+                  {app.coBorrower.invitedAt && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      {t.admin.credit.coWaitingSince(shortDate(app.coBorrower.invitedAt))}
+                    </p>
+                  )}
+                  {/* The link again, because the first message does get
+                      lost and the economist is the one who takes the
+                      call about it. */}
+                  {app.coBorrower.token && <CoLink token={app.coBorrower.token} />}
+                </>
+              ) : (
+                <>
+                  <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <Field label={t.admin.credit.coName} value={app.coBorrower.fullName || '—'} />
+                    <Field label={t.admin.credit.coPhone} value={app.coBorrower.phone || '—'} />
+                    <Field label={t.admin.credit.coSector} value={app.coBorrower.sector || '—'} />
+                    <Field
+                      label={t.admin.credit.coTenure}
+                      value={`${app.coBorrower.tenureMonths || 0} ${t.credit.monthsSuffix}`}
+                    />
+                    <Field
+                      label={t.admin.credit.coIncome}
+                      value={money(app.coBorrower.monthlyIncome || 0)}
+                    />
+                    <Field
+                      label={t.admin.credit.coDebt}
+                      value={money(app.coBorrower.monthlyDebt || 0)}
+                    />
+                    <Field
+                      label={t.admin.credit.coScore}
+                      value={
+                        app.coBorrower.creditScore == null
+                          ? '—'
+                          : String(app.coBorrower.creditScore)
+                      }
+                    />
+                  </dl>
+
+                  {app.coBorrower.activity && (
+                    <div className="mt-4">
+                      <p className="label">{t.admin.credit.coActivity}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">
+                        {app.coBorrower.activity}
+                      </p>
+                    </div>
+                  )}
+
+                  {!!app.coBorrower.documents?.length && (
+                    <div className="mt-5">
+                      <p className="label">{t.admin.credit.coDocs}</p>
+                      <ul className="mt-1 divide-y divide-gray-100">
+                        {app.coBorrower.documents.map((doc, i) => (
+                          <li key={i} className="flex items-center justify-between gap-3 py-2.5">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-ink">
+                                {doc.kind === 'statement'
+                                  ? t.admin.credit.docStatement
+                                  : doc.kind === 'cib'
+                                    ? t.admin.credit.docCib
+                                    : t.admin.credit.docScore}
+                              </p>
+                              <p className="truncate text-xs text-gray-500">
+                                {doc.originalName || doc.format?.toUpperCase()}
+                                {doc.bytes ? ` · ${fileSize(doc.bytes)}` : ''}
+                              </p>
+                            </div>
+                            {/* Addressed in the co-borrower's own list. */}
+                            <OpenDoc appId={app._id} docId={`co-${i}`} />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <p className="mt-4 text-xs text-gray-500">
+                    {t.admin.credit.coFilledAt(shortDate(app.coBorrower.filledAt))}
+                  </p>
+                  <p className="mt-3 rounded-lg bg-brand-tint px-3 py-2.5 text-xs leading-relaxed text-brand-ink">
+                    {t.admin.credit.coBoth}
+                  </p>
+                </>
+              )}
+            </Panel>
+          )}
 
           {/* --- what the gates read, before anybody typed anything --- */}
           {app.screening && app.screening.cib.state !== 'none' && (
@@ -810,7 +911,16 @@ export default function AdminCreditDetailPage({
               value={status}
               onChange={(e) => setStatus(e.target.value as CreditStatus)}
             >
-              {CREDIT_STATUSES.map((s) => (
+              {/* The three the economist chooses between, plus whatever
+                  this file is actually on if that is not one of them — a
+                  request waiting for a second borrower, or one filed
+                  years ago under a stage nobody runs any more. Without
+                  it the box renders blank and the economist cannot see
+                  what the file is waiting on. */}
+              {(CREDIT_STATUSES.includes(status)
+                ? CREDIT_STATUSES
+                : [status, ...CREDIT_STATUSES]
+              ).map((s) => (
                 <option key={s} value={s}>
                   {creditStatusLabel(s)}
                 </option>
@@ -1227,6 +1337,44 @@ function Line({ label, value, note }: { label: string; value: number; note?: str
       <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
         {money(Math.round(value || 0))}
       </span>
+    </div>
+  );
+}
+
+/**
+ * The invitation, for the economist to send on again.
+ *
+ * It does get lost — a link passed between two people over Messenger
+ * usually does — and the economist is the one who takes the call asking
+ * for it, so they should not have to ask the buyer to start again.
+ */
+function CoLink({ token }: { token: string }) {
+  const [copied, setCopied] = useState(false);
+  const url =
+    typeof window === 'undefined' ? '' : `${window.location.origin}/credit/coborrower/${token}`;
+
+  return (
+    <div className="mt-3">
+      <p className="label">{t.admin.credit.coLink}</p>
+      <p className="mt-1 break-all rounded-lg border border-line bg-gray-50 px-3 py-2 text-xs text-gray-700">
+        {url}
+      </p>
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2500);
+          } catch {
+            // The address is on screen either way.
+          }
+        }}
+        className="btn-outline mt-2 text-xs"
+      >
+        {copied ? t.credit.gate.coCopied : t.credit.gate.coCopy}
+      </button>
+      <p className="mt-1.5 text-xs text-gray-500">{t.admin.credit.coLinkHint}</p>
     </div>
   );
 }

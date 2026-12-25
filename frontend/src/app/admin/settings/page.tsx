@@ -526,6 +526,19 @@ export default function AdminSettingsPage() {
             onChange={(v) => setPolicy({ minScore: v === '' ? null : Number(v) })}
           />
           <PolicyNumber
+            label={t.admin.creditPolicy.coBorrowerBelow}
+            hint={t.admin.creditPolicy.coBorrowerBelowHint}
+            value={
+              form.creditPolicy?.coBorrowerBelowPercent == null
+                ? ''
+                : String(form.creditPolicy.coBorrowerBelowPercent)
+            }
+            suffix="%"
+            onChange={(v) =>
+              setPolicy({ coBorrowerBelowPercent: v === '' ? null : Number(v) })
+            }
+          />
+          <PolicyNumber
             label={t.admin.creditPolicy.retentionDays}
             hint={t.admin.creditPolicy.retentionDaysHint}
             value={

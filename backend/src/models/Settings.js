@@ -66,6 +66,12 @@ const settingsSchema = new mongoose.Schema(
        */
       minScore: { type: Number, default: null },
       /**
+       * Below this share of the price, the showroom's own rule is that a
+       * second borrower signs. It is a rule of the house rather than
+       * arithmetic, so it sits here where the house can change it.
+       */
+      coBorrowerBelowPercent: { type: Number, default: 20 },
+      /**
        * Credit score bands, each with the least it may be bought with.
        * Read top down by minScore; a score below every band gets no
        * automatic answer at all.

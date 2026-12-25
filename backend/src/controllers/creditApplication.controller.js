@@ -5,7 +5,7 @@ const Vehicle = require('../models/Vehicle');
 const Settings = require('../models/Settings');
 const CreditScreening = require('../models/CreditScreening');
 const ApiError = require('../utils/ApiError');
-const { isPolicyComplete } = require('../utils/downPayment');
+const { coBorrowerRequired, isPolicyComplete } = require('../utils/downPayment');
 const { isSector } = require('../utils/sectors');
 const { screeningWarnings } = require('../utils/screeningWarnings');
 const { assess } = require('../utils/underwriting');
@@ -285,6 +285,25 @@ const createApplication = async (req, res, next) => {
     const hasStatement = documents.some((d) => d.kind === 'statement');
     const reference = mintReference();
 
+    /**
+     * The house rule on a thin down payment.
+     *
+     * The price is the showroom's, not the browser's — the buyer may edit
+     * the amount they intend to put down, never what the car costs. Below
+     * the share the house has set, a second borrower signs, and the
+     * request waits for them rather than landing on the economist's list
+     * as though it were finished.
+     */
+    const price = Number(vehicle.price) || 0;
+    // The written form calls it downPayment; the chat, which is not on the
+    // site at present, called it downAmount. Both mean the same thing and
+    // both are the buyer's intention, so both are read.
+    const stated = body.downPayment ?? body.downAmount;
+    const downPayment = Math.max(0, Math.min(Number(stated) || 0, price));
+    const downPercent = price > 0 ? (downPayment / price) * 100 : 0;
+    const floor = Number(policy.coBorrowerBelowPercent);
+    const needsCoBorrower = coBorrowerRequired({ price, downPayment, floorPercent: floor });
+
     let analysisState = 'pending';
     let analysisNote = '';
     if (!configured) {
@@ -310,6 +329,16 @@ const createApplication = async (req, res, next) => {
         price: vehicle.price,
       },
       wantsZeroDown: Boolean(body.wantsZeroDown),
+      downPayment,
+      ...(needsCoBorrower
+        ? {
+            coBorrower: {
+              required: true,
+              token: crypto.randomUUID().replace(/-/g, ''),
+              invitedAt: new Date(),
+            },
+          }
+        : {}),
       source,
       transcript,
       declared,
@@ -319,7 +348,7 @@ const createApplication = async (req, res, next) => {
       ...(declaredUnderwriting ? { underwriting: declaredUnderwriting } : {}),
       analysisState,
       analysisNote,
-      status: 'new',
+      status: needsCoBorrower ? 'coborrower_waiting' : 'new',
       history: [
         {
           by: 'system',
@@ -353,7 +382,21 @@ const createApplication = async (req, res, next) => {
     // is a browser extension away from showing it to somebody else.
     res.status(201).json({
       success: true,
-      data: { reference, id: String(application._id) },
+      data: {
+        reference,
+        id: String(application._id),
+        // The invitation, so the buyer can pass it on while they are still
+        // sitting here. Said once; it is not stored anywhere they can go
+        // back and find it.
+        coBorrower: needsCoBorrower
+          ? {
+              required: true,
+              token: application.coBorrower.token,
+              downPercent: Math.round(downPercent * 10) / 10,
+              floor,
+            }
+          : { required: false },
+      },
     });
   } catch (error) {
     next(error);
@@ -481,8 +524,16 @@ const getApplication = async (req, res, next) => {
  * document, and is refused rather than quietly rounded to one.
  */
 const documentAt = (application, raw) => {
-  const list = application?.documents || [];
-  const i = Number(raw);
+  /**
+   * The second borrower's files live in their own array, so their
+   * positions collide with the first borrower's. A 'co-' prefix says
+   * which list the number counts in, and it survives the trip through
+   * the ticket, which carries the whole string.
+   */
+  const key = String(raw);
+  const co = key.startsWith('co-');
+  const list = co ? application?.coBorrower?.documents || [] : application?.documents || [];
+  const i = Number(co ? key.slice(3) : key);
   if (!Number.isInteger(i) || i < 0 || i >= list.length) return null;
   return list[i];
 };
@@ -497,7 +548,7 @@ const documentAt = (application, raw) => {
 const getDocumentLink = async (req, res, next) => {
   try {
     const application = await CreditApplication.findById(req.params.id)
-      .select('documents')
+      .select('documents coBorrower.documents')
       .lean();
     if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
 
@@ -545,7 +596,7 @@ const viewDocument = async (req, res, next) => {
     }
 
     const application = await CreditApplication.findById(req.params.id)
-      .select('documents')
+      .select('documents coBorrower.documents')
       .lean();
     const doc = documentAt(application, req.params.docIndex);
     if (!doc) throw new ApiError(404, 'Баримт олдсонгүй');
@@ -710,7 +761,183 @@ const deleteApplication = async (req, res, next) => {
   }
 };
 
+/**
+ * The files of one walk through the gates: what was uploaded at the end,
+ * plus the reference and the score report the gates themselves stored.
+ *
+ * This mirrors what the main application does inline, where the same loop
+ * also drafts the economist's record and cannot be lifted out without
+ * taking that with it.
+ */
+const collectDocuments = async (submitted, screening, purgeAfter = null) => {
+  const sent = Array.isArray(submitted) ? submitted.slice(0, 8) : [];
+  const documents = [];
+  for (const item of sent) {
+    const doc = await confirmDocument({
+      publicId: item?.publicId,
+      kind: item?.kind,
+      bank: item?.bank,
+      originalName: item?.originalName,
+    });
+    if (doc) documents.push({ ...doc, purgeAfter });
+  }
+
+  for (const kind of ['cib', 'score']) {
+    const g = screening?.[kind];
+    if (g?.publicId) {
+      // The extension lives in the stored id; writing 'pdf' over the top
+      // of it served photographs as PDFs that opened as nothing.
+      const ext = (String(g.publicId).match(/\.([a-z0-9]+)$/i) || [])[1];
+      documents.push({
+        kind,
+        publicId: g.publicId,
+        originalName: g.originalName || '',
+        bytes: g.bytes || 0,
+        format: (ext || 'pdf').toLowerCase(),
+      });
+    }
+  }
+
+  return { documents, docsRejected: Math.max(0, sent.length - documents.length) };
+};
+
+/**
+ * GET /api/credit/coborrower/:token   (public)
+ *
+ * What the second borrower needs to see before they start: which car,
+ * who asked them, and whether the invitation is still open.
+ *
+ * Nothing of the first borrower's file is here — not their income, not
+ * their documents, not their score. They asked somebody to co-sign, not
+ * to read their bank statements. The first name is enough for the person
+ * to know the invitation is genuine.
+ */
+const getCoBorrowerInvite = async (req, res, next) => {
+  try {
+    const token = String(req.params.token || '');
+    if (token.length < 16) throw new ApiError(404, 'Линк олдсонгүй');
+
+    const application = await CreditApplication.findOne({ 'coBorrower.token': token })
+      .select('vehicle applicant coBorrower')
+      .lean();
+    if (!application) throw new ApiError(404, 'Линк олдсонгүй эсвэл хүчингүй болсон байна');
+
+    res.json({
+      success: true,
+      data: {
+        vehicleId: application.vehicle?.id || '',
+        vehicleName: application.vehicle?.name || '',
+        invitedBy: String(application.applicant?.name || '').split(/\s+/)[0] || '',
+        filled: Boolean(application.coBorrower?.filledAt),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/credit/coborrower/:token   (public)
+ *
+ * The second borrower's own walk through the same gates, attached to the
+ * request that invited them.
+ *
+ * The gates are not relaxed for them. A co-borrower carrying bad loans or
+ * a score under the floor is not help, and letting them past because
+ * somebody else vouched for them would make the whole order decorative.
+ * Once they are in, the request stops waiting and goes to the economist,
+ * who weighs the two together.
+ */
+const submitCoBorrower = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const token = String(req.params.token || '');
+    if (token.length < 16) throw new ApiError(404, 'Линк олдсонгүй');
+    if (!body.consent || body.consent.given !== true) {
+      throw new ApiError(400, 'Мэдээлэл ашиглах зөвшөөрөл өгөөгүй байна');
+    }
+
+    const name = String(body.name || '').trim();
+    const phone = String(body.phone || '').trim();
+    if (name.length < 2) throw new ApiError(400, 'Нэрээ бүрэн бичнэ үү');
+    if (!/^[\d\s+()-]{6,20}$/.test(phone)) throw new ApiError(400, 'Утасны дугаар буруу байна');
+
+    const application = await CreditApplication.findOne({ 'coBorrower.token': token });
+    if (!application) throw new ApiError(404, 'Линк олдсонгүй эсвэл хүчингүй болсон байна');
+    if (application.coBorrower.filledAt) {
+      throw new ApiError(409, 'Энэ линк аль хэдийн бөглөгдсөн байна.');
+    }
+
+    const screeningId = String(body.screeningId || '');
+    if (!screeningId) {
+      throw new ApiError(400, 'Шалгалт хийгдээгүй байна. Эхнээс нь дахин эхлүүлнэ үү.');
+    }
+    const screening = await CreditScreening.findOne({ sessionId: screeningId }).catch(() => null);
+    if (!screening) throw new ApiError(404, 'Шалгалтын сесс олдсонгүй.');
+    if (screening.submittedReference) {
+      throw new ApiError(409, 'Энэ шалгалт аль хэдийн илгээгдсэн байна.');
+    }
+    if (screening.cib?.state === 'fail' || screening.score?.state === 'fail') {
+      throw new ApiError(422, 'Хамтран зээлдэгчийн шалгалт давсангүй.');
+    }
+
+    const settings = await Settings.getSingleton();
+    const retentionDays = Number(settings.creditPolicy?.documentRetentionDays);
+    const purgeAfter = Number.isFinite(retentionDays)
+      ? new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000)
+      : null;
+    const { documents, docsRejected } = await collectDocuments(
+      body.documents,
+      screening,
+      purgeAfter
+    );
+
+    application.coBorrower.fullName = name;
+    application.coBorrower.phone = phone;
+    application.coBorrower.sector = String(body.sector || '').slice(0, 120);
+    application.coBorrower.activity = String(body.activity || '').slice(0, 2000);
+    application.coBorrower.tenureMonths = Math.max(0, Number(body.tenureMonths) || 0);
+    application.coBorrower.monthlyIncome = Math.max(0, Number(body.monthlyIncome) || 0);
+    application.coBorrower.monthlyDebt = Math.max(0, Number(body.monthlyDebt) || 0);
+    application.coBorrower.creditScore =
+      body.creditScore == null ? null : Number(body.creditScore);
+    application.coBorrower.consent = {
+      given: true,
+      at: new Date(),
+      text: String(body.consent.text || '').slice(0, 1000),
+    };
+    application.coBorrower.documents = documents;
+    application.coBorrower.screening = {
+      cib: screening.cib || null,
+      score: screening.score || null,
+    };
+    application.coBorrower.filledAt = new Date();
+    // Spent. The link opens nothing now, which is also how it is withdrawn.
+    application.coBorrower.token = '';
+
+    // It was only ever waiting for this.
+    if (application.status === 'coborrower_waiting') application.status = 'new';
+    application.history.push({
+      by: 'system',
+      action: 'coborrower_filled',
+      detail: `${name} · ${documents.length} баримт${docsRejected ? ` · ${docsRejected} файл хадгалагдсангүй` : ''}`,
+    });
+    await application.save();
+
+    await CreditScreening.updateOne(
+      { _id: screening._id },
+      { $set: { submittedReference: `CO-${application.internalNote || ''}` } }
+    ).catch(() => {});
+
+    res.status(201).json({ success: true, data: { ok: true } });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
+  getCoBorrowerInvite,
+  submitCoBorrower,
   viewDocument,
   createApplication,
   listApplications,

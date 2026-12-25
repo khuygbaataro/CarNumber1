@@ -163,6 +163,23 @@ export const t = {
     // can get" is the website saying it first.
     ctaNote: 'Мэдээллээ үлдээвэл зээлийн эдийн засагч судалгаа хийж, тантай утсаар холбогдоно.',
 
+    // The amount under the price, ours until they change it.
+    downLabel: 'Урьдчилгаа',
+    downHint: (pct: number) =>
+      `Үнийн дүнгийн ${pct}%. Өөрийн боломжоор өөрчилж болно — 0 ч байж болно.`,
+
+    // The second borrower's page, opened by somebody the buyer sent the
+    // link to. They have not seen this site before, so it says which car
+    // and who asked before it asks them for anything.
+    coTitle: 'Хамтран зээлдэгчийн мэдээлэл',
+    coWho: (who: string, car: string) =>
+      who ? `${who} таныг ${car} машины зээлд хамтран зээлдэгчээр урьсан байна.` : car,
+    coIntro:
+      'Таныг хамтран зээлдэгчээр урьсан байна. Доорх 3 шалгалтыг дарааллаар нь ' +
+      'бөглөнө үү. Таны мэдээлэл зээлийн эдийн засагчид л харагдана.',
+    coDead: 'Энэ линк олдсонгүй эсвэл хүчингүй болсон байна.',
+    coFilled: 'Энэ линк аль хэдийн бөглөгдсөн байна. Баярлалаа.',
+
     /**
      * The gated walk, one window at a time.
      *
@@ -277,6 +294,33 @@ export const t = {
         'Зээлийн эдийн засагч таны материалыг судалж, ажлын 1-2 өдөрт тантай утсаар ' +
         'холбогдоно. Эцсийн шийдвэрийг зээлийн хороо гаргана.',
       reference: (ref: string) => `Хүсэлтийн дугаар: ${ref}`,
+
+      /**
+       * The same screen when the house rule has been triggered. It does
+       * not say the loan needs a co-borrower to be approved — nobody here
+       * knows that yet. It says the showroom's rule about a thin down
+       * payment, which is a fact about the showroom.
+       */
+      doneBodyCo:
+        'Таны материалыг хүлээн авлаа. Үргэлжлүүлэхийн тулд хамтран зээлдэгчийн ' +
+        'мэдээлэл дутуу байна.',
+      coNeedTitle: 'Хамтран зээлдэгч нэмэх шаардлагатай',
+      coNeedBody: (pct: number, floor: number) =>
+        `Таны урьдчилгаа ${pct}% буюу ${floor}%-с доош байгаа тул манай журмаар ` +
+        'хамтран зээлдэгч нэмэх шаардлагатай. Доорх линкийг хамтран зээлдэгчдээ ' +
+        'илгээнэ үү.',
+      coNeedHint:
+        'Хамтран зээлдэгч линкээр орж мэдээллээ бөглөсний дараа зээлийн эдийн ' +
+        'засагч хоёуланг нь хамтад нь судалж, 24 цагийн дотор тантай холбогдоно.',
+      coCopy: 'Линкийг хуулах',
+      coCopied: 'Хуулсан',
+
+      // What the second borrower sees when they finish.
+      coDoneTitle: 'Мэдээлэл хүлээн авлаа',
+      coDoneBody:
+        'Зээлийн эдийн засагч үндсэн зээлдэгчтэй хамтад нь судалж, 24 цагийн дотор ' +
+        'шийдвэрлэнэ. Эцсийн шийдвэрийг зээлийн хороо гаргана.',
+
       callUs: 'Утсаар холбогдох',
       privacy:
         'Баримтууд нууцлалтай санд хадгалагдана. Зөвхөн зээлийн эдийн засагч ' +
@@ -532,6 +576,7 @@ export const t = {
       colDate: 'Огноо',
       colStatus: 'Төлөв',
       colActions: 'Үйлдэл',
+      statusCoWaiting: 'Хамтран зээлдэгч хүлээгдэж байна',
       statusNew: 'Шинэ',
       statusContacted: 'Холбогдсон',
       markContacted: 'Холбогдсон болгох',
@@ -778,6 +823,7 @@ export const t = {
       colStatus: 'Төлөв',
       all: 'Бүгд',
 
+      statusCoWaiting: 'Хамтран зээлдэгч хүлээгдэж байна',
       statusNew: 'Шинэ',
       statusReviewing: 'Шалгаж байна',
       statusNeedsDocuments: 'Нэмэлт материал хэрэгтэй',
@@ -830,6 +876,25 @@ export const t = {
     stGeneric:
       'Энэ хуулга Хаан банкны хэлбэр биш тул ерөнхий уншилтаар уншсан: дүн бүрийг мөр бүрийн үлдэгдлээр тулгасан ч банкны хэвлэсэн нийт дүнтэй харьцуулаагүй.',
     stWhy: 'Яагаад уншигдаагүй:',
+
+    // The second borrower, on the economist's page.
+    coTitle: 'Хамтран зээлдэгч',
+    coWaiting: 'Линк илгээсэн. Хамтран зээлдэгч хараахан бөглөөгүй байна.',
+    coWaitingSince: (when: string) => `Урьсан: ${when}`,
+    coFilledAt: (when: string) => `Бөглөсөн: ${when}`,
+    coName: 'Нэр',
+    coPhone: 'Утас',
+    coSector: 'Үйл ажиллагааны чиглэл',
+    coActivity: 'Үйл ажиллагаа',
+    coTenure: 'Ажилласан хугацаа',
+    coIncome: 'Сарын орлого',
+    coDebt: 'Зээлийн төлбөр',
+    coScore: 'Зээлжих зэрэглэлийн оноо',
+    coDocs: 'Хамтран зээлдэгчийн баримт',
+    coLink: 'Хамтран зээлдэгчийн линк',
+    coLinkHint: 'Энэ линкийг хамтран зээлдэгчид дахин илгээж болно.',
+    coBoth: 'Зээлийг хоёуланд нь тулгуурлан үзнэ. Шийдвэрийг үндсэн зээлдэгчид мэдэгдэнэ.',
+    downPayment: 'Урьдчилгаа',
     stOpinion: 'Загварын дүгнэлт',
     stPinSalary: 'Сонгосныг цалин болгох',
     stUnpin: 'Буцаах',
@@ -973,6 +1038,10 @@ export const t = {
       minScore: 'Зээлжих зэрэглэлийн онооны доод хязгаар',
       minScoreHint:
         'Үүнээс доош бол шалгалт тэндээ зогсоно. Банкны хуулга ч уншигдахгүй.',
+      coBorrowerBelow: 'Хамтран зээлдэгч шаардах хязгаар',
+      coBorrowerBelowHint:
+        'Урьдчилгаа үнийн дүнгийн энэ хувиас доош байвал хамтран зээлдэгч заавал ' +
+        'нэмнэ. Манай журам. 0 бол шаардахгүй.',
       retentionDays: 'Хавсаргасан файлыг хэдэн хоног хадгалах вэ?',
       retentionDaysHint: 'Хугацаа дуусахад файл автоматаар устна.',
       tiersTitle: 'Зээлийн онооны шатлал',

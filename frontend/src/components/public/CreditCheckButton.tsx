@@ -25,13 +25,37 @@ import { t } from '@/lib/labels';
  * months of statements. The chat's code is still in the repository and can
  * come back beside this button when it is wanted.
  */
-export default function CreditCheckButton({ vehicleId }: { vehicleId: string }) {
+export default function CreditCheckButton({
+  vehicleId,
+  price,
+  down,
+}: {
+  vehicleId: string;
+  price: number;
+  down: number;
+}) {
   const [zeroDown, setZeroDown] = useState(false);
+  /**
+   * The figure this page quotes, ready to be argued with.
+   *
+   * A buyer looking at the price has a number in mind already, and the
+   * site has one of its own two lines up. Showing ours and letting them
+   * overwrite it is how the form arrives with what they actually intend
+   * to put down rather than with our assumption about it. Zero is a
+   * legitimate answer; it is also the one that calls in the house rule
+   * about a second borrower, which the form says on its last screen.
+   */
+  const [downText, setDownText] = useState(String(Math.round(down)));
   const router = useRouter();
 
-  // A flag, not personal data — it says which box was ticked on a public
-  // page and nothing about who ticked it, so the query string is fine.
-  const go = () => router.push(`/credit/${vehicleId}${zeroDown ? '?zero=1' : ''}`);
+  const amount = Math.max(0, Math.min(Number(downText.replace(/\s/g, '')) || 0, price));
+  const percent = price > 0 ? (amount / price) * 100 : 0;
+
+  // Figures about a car on a public page, not about a person. The amount
+  // is what they are willing to put down against this price — it names
+  // nobody, so the query string carries it as it carries the tick box.
+  const go = () =>
+    router.push(`/credit/${vehicleId}?down=${amount}${zeroDown ? '&zero=1' : ''}`);
 
   return (
     <div className="mt-5 rounded-2xl border border-brand-soft bg-brand-tint p-4 sm:p-5">
@@ -39,7 +63,13 @@ export default function CreditCheckButton({ vehicleId }: { vehicleId: string }) 
         <input
           type="checkbox"
           checked={zeroDown}
-          onChange={(e) => setZeroDown(e.target.checked)}
+          onChange={(e) => {
+            setZeroDown(e.target.checked);
+            // The tick and the amount are the same statement; letting them
+            // disagree would send one thing and show another.
+            if (e.target.checked) setDownText('0');
+            else setDownText(String(Math.round(down)));
+          }}
           className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-line text-brand focus:ring-2 focus:ring-brand/30"
         />
         <span>
@@ -49,6 +79,29 @@ export default function CreditCheckButton({ vehicleId }: { vehicleId: string }) 
           </span>
         </span>
       </label>
+
+      <div className="mt-4">
+        <label className="label" htmlFor="credit-down">
+          {t.credit.downLabel}
+        </label>
+        <div className="relative">
+          <input
+            id="credit-down"
+            type="text"
+            inputMode="numeric"
+            value={downText}
+            onChange={(e) => setDownText(e.target.value.replace(/[^\d\s]/g, ''))}
+            onBlur={() => setDownText(String(amount))}
+            className="input pr-10 text-right font-semibold tabular-nums"
+          />
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-500">
+            ₮
+          </span>
+        </div>
+        <p className="mt-1.5 text-xs text-gray-500">
+          {t.credit.downHint(Math.round(percent * 10) / 10)}
+        </p>
+      </div>
 
       <button type="button" onClick={go} className="btn-primary mt-4 w-full">
         {t.credit.cta}

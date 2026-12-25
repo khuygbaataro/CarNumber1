@@ -44,6 +44,14 @@ const applyCreditPolicy = (policy, $set) => {
     // A rating score, so the range is the scale's, not a percentage's.
     $set['creditPolicy.minScore'] = numberOrNull(policy.minScore, { min: 0, max: 1000 });
   }
+  if (policy.coBorrowerBelowPercent !== undefined) {
+    // The house rule's own threshold. Zero is a real setting — it means
+    // the house has stopped asking for a second borrower.
+    $set['creditPolicy.coBorrowerBelowPercent'] = numberOrNull(policy.coBorrowerBelowPercent, {
+      min: 0,
+      max: 100,
+    });
+  }
   if (policy.documentRetentionDays !== undefined) {
     $set['creditPolicy.documentRetentionDays'] = numberOrNull(policy.documentRetentionDays, {
       min: 1,

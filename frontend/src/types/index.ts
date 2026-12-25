@@ -184,6 +184,8 @@ export interface CreditPolicy {
   monthlyRatePercent?: number | null;
   termMonths?: number | null;
   maxDownPercent?: number | null;
+  /** Below this share of the price, the house requires a second borrower. */
+  coBorrowerBelowPercent?: number | null;
   /** Зээлжих зэрэглэлийн онооны доод хязгаар. A gate, not a band. */
   minScore?: number | null;
   scoreTiers?: ScoreTier[];
@@ -205,6 +207,9 @@ export type Employment =
   | 'other';
 
 export type CreditStatus =
+  // Set by the system, not chosen by anybody: the file is waiting on a
+  // second borrower who is not in the building.
+  | 'coborrower_waiting'
   | 'new'
   | 'reviewing'
   | 'needs_documents'
@@ -238,6 +243,24 @@ export interface CreditHistoryEntry {
 }
 
 export interface CreditApplication {
+  /** What the buyer said they would put down. Zero is a real answer. */
+  downPayment?: number;
+  /** The second borrower, when a thin down payment called for one. */
+  coBorrower?: {
+    required: boolean;
+    token?: string;
+    invitedAt?: string | null;
+    filledAt?: string | null;
+    fullName?: string;
+    phone?: string;
+    sector?: string;
+    activity?: string;
+    tenureMonths?: number;
+    monthlyIncome?: number;
+    monthlyDebt?: number;
+    creditScore?: number | null;
+    documents?: CreditDocument[];
+  };
   _id: string;
   applicant: { name: string; phone: string };
   consent: { given: boolean; at: string; text: string };
