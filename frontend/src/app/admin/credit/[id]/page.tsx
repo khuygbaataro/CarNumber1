@@ -784,16 +784,24 @@ function OpenDoc({ appId, docId }: { appId: string; docId?: string }) {
       disabled={busy}
       className="btn-outline shrink-0 px-4 py-1.5 text-xs"
       onClick={async () => {
-        // The tab is opened on the click itself, before the await: a tab
-        // opened after one is a popup as far as the browser is concerned,
-        // and gets blocked.
-        const tab = window.open('', '_blank', 'noopener,noreferrer');
+        // Opened on the click itself, before the await: a window opened
+        // after one is a popup as far as the browser is concerned, and
+        // gets blocked.
+        //
+        // Without a feature string, deliberately. Passing 'noopener' makes
+        // window.open return null — the browser cannot hand back a handle
+        // to a window it has disowned — so the handle was always null, the
+        // blank tab was left sitting there, and the document loaded over
+        // the page the economist was reading. The link is severed below
+        // instead, which has the same effect and still gives us the tab.
+        const tab = window.open('about:blank', '_blank');
+        if (tab) tab.opener = null;
         setBusy(true);
         try {
           const { ticket } = await adminApi.documentLink(appId, docId);
           const url = `${API_URL}/credit/applications/${appId}/documents/${docId}/view?t=${encodeURIComponent(ticket)}`;
-          if (tab) tab.location.href = url;
-          else window.location.href = url;
+          if (tab) tab.location.replace(url);
+          else window.open(url, '_blank', 'noopener,noreferrer');
         } catch {
           tab?.close();
         } finally {

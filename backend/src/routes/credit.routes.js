@@ -104,13 +104,13 @@ router.post('/applications', applyLimiter, createApplication);
 // the economist's side
 router.get('/applications', protect, listApplications);
 router.get('/applications/:id', protect, getApplication);
-router.get('/applications/:id/documents/:docId/link', protect, getDocumentLink);
+router.get('/applications/:id/documents/:docIndex/link', protect, getDocumentLink);
 
 /**
  * Viewing carries its own ticket instead of a session, because a new tab
  * cannot be given a header. The ticket names one document and expires.
  */
-router.get('/applications/:id/documents/:docId/view', viewDocument);
+router.get('/applications/:id/documents/:docIndex/view', viewDocument);
 
 /**
  * Reading the statements is asked for, not automatic: eighteen pages take a

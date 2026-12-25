@@ -235,12 +235,19 @@ const createApplication = async (req, res, next) => {
       for (const kind of ['cib', 'score']) {
         const g = screening[kind];
         if (g.publicId) {
+          /**
+           * The format comes from the stored id, which ends in the real
+           * extension. It used to be written down as 'pdf' whatever had
+           * been uploaded, so a reference photographed on a phone was
+           * served to the economist as a PDF and opened as nothing.
+           */
+          const ext = (String(g.publicId).match(/\.([a-z0-9]+)$/i) || [])[1];
           documents.push({
             kind,
             publicId: g.publicId,
             originalName: g.originalName || '',
             bytes: g.bytes || 0,
-            format: 'pdf',
+            format: (ext || 'pdf').toLowerCase(),
           });
         }
       }
@@ -415,8 +422,15 @@ const getApplication = async (req, res, next) => {
      * document, and were met with "Stale request". The link is now minted
      * when the button is pressed, which is the only moment it is needed.
      */
-    const documents = (application.documents || []).map((doc) => ({
-      id: String(doc._id),
+    /**
+     * Documents are addressed by position, not by id, because the schema
+     * stores them with `_id: false` and they have none. Reading one off
+     * anyway gave every row the string "undefined", so every button asked
+     * for the same document and the server answered with the first one —
+     * the bank statement, whichever file the economist had clicked.
+     */
+    const documents = (application.documents || []).map((doc, i) => ({
+      id: String(i),
       kind: doc.kind,
       bank: doc.bank,
       format: doc.format,
@@ -461,6 +475,19 @@ const getApplication = async (req, res, next) => {
 };
 
 /**
+ * One document of an application, by its position in the list.
+ *
+ * Anything that is not a whole number inside the list is nobody's
+ * document, and is refused rather than quietly rounded to one.
+ */
+const documentAt = (application, raw) => {
+  const list = application?.documents || [];
+  const i = Number(raw);
+  if (!Number.isInteger(i) || i < 0 || i >= list.length) return null;
+  return list[i];
+};
+
+/**
  * GET /api/credit/applications/:id/documents/:docId/link   (admin)
  *
  * One fresh, short-lived link for one document, handed over at the moment
@@ -474,9 +501,7 @@ const getDocumentLink = async (req, res, next) => {
       .lean();
     if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
 
-    const doc = (application.documents || []).find(
-      (d) => String(d._id) === String(req.params.docId)
-    );
+    const doc = documentAt(application, req.params.docIndex);
     if (!doc) throw new ApiError(404, 'Баримт олдсонгүй');
 
     /**
@@ -488,7 +513,10 @@ const getDocumentLink = async (req, res, next) => {
      * showroom asked for: only a member of staff opens the file, and only
      * through a link with a clock on it.
      */
-    const ticket = signToken({ doc: String(doc._id), app: String(req.params.id) }, '10m');
+    const ticket = signToken(
+      { doc: String(req.params.docIndex), app: String(req.params.id) },
+      '10m'
+    );
     res.json({ success: true, data: { ticket } });
   } catch (error) {
     next(error);
@@ -512,16 +540,14 @@ const viewDocument = async (req, res, next) => {
     } catch {
       throw new ApiError(401, 'Линкийн хугацаа дууссан байна. Хуудсаа сэргээнэ үү.');
     }
-    if (claim.doc !== String(req.params.docId) || claim.app !== String(req.params.id)) {
+    if (claim.doc !== String(req.params.docIndex) || claim.app !== String(req.params.id)) {
       throw new ApiError(403, 'Хандах эрхгүй байна.');
     }
 
     const application = await CreditApplication.findById(req.params.id)
       .select('documents')
       .lean();
-    const doc = (application?.documents || []).find(
-      (d) => String(d._id) === String(req.params.docId)
-    );
+    const doc = documentAt(application, req.params.docIndex);
     if (!doc) throw new ApiError(404, 'Баримт олдсонгүй');
 
     const buf = await fetchDocument(doc);
