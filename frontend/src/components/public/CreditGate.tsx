@@ -225,6 +225,9 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
   const [sector, setSector] = useState('');
   const [activity, setActivity] = useState('');
   const [income, setIncome] = useState('');
+  const [tenure, setTenure] = useState('');
+  const [debt, setDebt] = useState('');
+  const [term, setTerm] = useState('');
   const [statementFiles, setStatementFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState(0);
 
@@ -294,6 +297,18 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
       if (!sector) throw new Error('Үйл ажиллагааны чиглэлээ сонгоно уу.');
       if (activity.trim().length < 15) throw new Error('Үйл ажиллагаагаа дэлгэрэнгүй бичнэ үү.');
       if (!(Number(income) > 0)) throw new Error('Сарын ойролцоо орлогоо бичнэ үү.');
+      /**
+       * Answered, not merely non-zero.
+       *
+       * The monthly repayment is the one field where zero is a real answer
+       * — plenty of people owe nothing — so an empty box and a typed 0 have
+       * to be told apart. The others are checked for a sensible number.
+       */
+      if (!(Number(tenure) > 0)) throw new Error('Хэдэн сар ажиллаж байгаагаа бичнэ үү.');
+      if (debt.trim() === '' || !(Number(debt) >= 0)) {
+        throw new Error('Одоо төлж буй зээлийн төлбөрөө бичнэ үү. Байхгүй бол 0 гэж бичнэ үү.');
+      }
+      if (!(Number(term) > 0)) throw new Error('Зээлээ хэдэн сараар авахаа сонгоно уу.');
       if (!statementFiles.length) throw new Error(t.credit.gate.needFile);
       for (const f of statementFiles) {
         if (!STATEMENT_TYPES.includes(f.type)) {
@@ -326,12 +341,12 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
         consent: { given: true, text: t.credit.gate.consent },
         wantsZeroDown: zeroDown,
         employment: 'business',
-        tenureMonths: 0,
+        tenureMonths: Number(tenure),
         // What they say, kept so the economist can hold it against what the
         // statement actually shows. The arithmetic waits for the statement.
         monthlyIncome: Number(income),
-        monthlyDebt: 0,
-        termMonths: 0,
+        monthlyDebt: Number(debt),
+        termMonths: Number(term),
         creditScore: screening?.score.value ?? null,
         sector,
         activity: activity.trim(),
@@ -583,6 +598,57 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
                   onChange={(e) => setIncome(e.target.value)}
                   placeholder="2500000"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label" htmlFor="cg-tenure">
+                    {t.credit.gate.tenure}
+                  </label>
+                  <input
+                    id="cg-tenure"
+                    className="input"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={tenure}
+                    onChange={(e) => setTenure(e.target.value)}
+                    placeholder="24"
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="cg-term">
+                    {t.credit.gate.term}
+                  </label>
+                  <select
+                    id="cg-term"
+                    className="input"
+                    value={term}
+                    onChange={(e) => setTerm(e.target.value)}
+                  >
+                    <option value="">{t.credit.gate.termNone}</option>
+                    {[12, 18, 24, 36, 48, 60].map((n) => (
+                      <option key={n} value={n}>
+                        {t.credit.gate.months(n)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="label" htmlFor="cg-debt">
+                  {t.credit.gate.debt}
+                </label>
+                <input
+                  id="cg-debt"
+                  className="input"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={debt}
+                  onChange={(e) => setDebt(e.target.value)}
+                  placeholder="0"
+                />
+                <p className="mt-1.5 text-xs text-gray-500">{t.credit.gate.debtHint}</p>
               </div>
               <div>
                 <p className="label">{t.credit.gate.statement}</p>

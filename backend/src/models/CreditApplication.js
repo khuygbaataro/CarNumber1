@@ -256,6 +256,7 @@ const creditApplicationSchema = new mongoose.Schema(
           ],
           default: [],
         },
+        issuedAt: { type: Date, default: null },
         readMode: { type: String, default: '' },
       },
       score: {
@@ -264,6 +265,9 @@ const creditApplicationSchema = new mongoose.Schema(
         detail: { type: String, default: '' },
         value: { type: Number, default: null },
         band: { type: String, default: '' },
+        asOf: { type: Date, default: null },
+        totalLoans: { type: Number, default: null },
+        overdueLoans: { type: Number, default: null },
         readMode: { type: String, default: '' },
         /** True when the buyer typed it because the page would not give it up. */
         declared: { type: Boolean, default: false },

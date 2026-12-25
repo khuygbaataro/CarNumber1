@@ -7,6 +7,7 @@ const CreditScreening = require('../models/CreditScreening');
 const ApiError = require('../utils/ApiError');
 const { isPolicyComplete } = require('../utils/downPayment');
 const { isSector } = require('../utils/sectors');
+const { screeningWarnings } = require('../utils/screeningWarnings');
 const { assess } = require('../utils/underwriting');
 const {
   confirmDocument,
@@ -209,6 +210,7 @@ const createApplication = async (req, res, next) => {
             closed: Boolean(r.closed),
             bad: Boolean(r.bad),
           })),
+          issuedAt: screening.cib.issuedAt || null,
           readMode: screening.cib.readMode || '',
         },
         score: {
@@ -218,6 +220,9 @@ const createApplication = async (req, res, next) => {
           value: screening.score.value,
           declared: Boolean(screening.score.declared),
           band: screening.score.band || '',
+          asOf: screening.score.asOf || null,
+          totalLoans: screening.score.totalLoans ?? null,
+          overdueLoans: screening.score.overdueLoans ?? null,
           readMode: screening.score.readMode || '',
         },
       };
@@ -272,7 +277,7 @@ const createApplication = async (req, res, next) => {
     let analysisNote = '';
     if (!configured) {
       analysisState = 'manual';
-      analysisNote = 'Зээлийн бодлого тохируулаагүй тул автомат тооцоо хийгдээгүй.';
+      analysisNote = 'Урьдчилгааны тооцоог зээлийн эдийн засагч гаргана.';
     } else if (!hasStatement) {
       analysisState = 'manual';
       analysisNote = 'Банкны хуулга хавсаргаагүй тул гараар шалгах шаардлагатай.';
@@ -412,6 +417,14 @@ const getApplication = async (req, res, next) => {
     const settings = await Settings.findOne().lean();
     const review = assess(application, settings?.creditPolicy);
 
+    /**
+     * Notes beside the evidence, computed fresh for the same reason.
+     *
+     * These never refuse anybody and are never stored: they are what a
+     * careful reader would say out loud about the pair of documents.
+     */
+    const documentWarnings = screeningWarnings(application.screening);
+
     res.json({
       success: true,
       data: {
@@ -419,6 +432,7 @@ const getApplication = async (req, res, next) => {
         documents,
         linkTtlSeconds: DOWNLOAD_TTL_SECONDS,
         review,
+        documentWarnings,
       },
     });
   } catch (error) {

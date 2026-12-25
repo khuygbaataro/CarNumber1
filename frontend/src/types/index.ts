@@ -263,6 +263,11 @@ export interface CreditApplication {
   underwriting?: CreditUnderwriting;
   /** What the gates read off the documents, before a human touched it. */
   screening?: CreditScreeningRead;
+  /**
+   * Notes about the two gate documents. Computed live, never stored, and
+   * kept apart from `warnings`, which the statement analysis writes.
+   */
+  documentWarnings?: string[];
   /** The economist's working notes with the assistant, kept on the file. */
   assistantThread?: AssistantTurn[];
   /** 'chat' when the assistant on the car page collected it. */

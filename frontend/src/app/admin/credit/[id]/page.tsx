@@ -245,6 +245,24 @@ export default function AdminCreditDetailPage({
           {/* --- what the gates read, before anybody typed anything --- */}
           {app.screening && app.screening.cib.state !== 'none' && (
             <Panel title={t.admin.credit.autoTitle}>
+              {/*
+                Anything odd about the pair of papers, said before the
+                numbers are read — a stale reference or two documents that
+                disagree changes how much the rest of this panel is worth.
+              */}
+              {app.documentWarnings?.length ? (
+                <ul className="mb-4 space-y-2">
+                  {app.documentWarnings.map((w, i) => (
+                    <li
+                      key={i}
+                      className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900"
+                    >
+                      <span aria-hidden className="select-none">!</span>
+                      <span>{w}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {/* The score first: it is the one number the office asks for. */}
               <ScreenVerdict
                 label={t.admin.credit.autoScore}

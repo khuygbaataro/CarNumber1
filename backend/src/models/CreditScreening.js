@@ -68,6 +68,8 @@ const creditScreeningSchema = new mongoose.Schema(
         ],
         default: [],
       },
+      /** The day the bureau issued the reference, as printed on it. */
+      issuedAt: { type: Date, default: null },
       /** text | image | document | none — how the page was given to the model. */
       readMode: { type: String, default: '' },
       badLoans: {
@@ -86,6 +88,17 @@ const creditScreeningSchema = new mongoose.Schema(
       value: { type: Number, default: null },
       /** The band printed beside the number, when the page gives one. */
       band: { type: String, default: '' },
+      /** The day the score report was issued, as printed on it. */
+      asOf: { type: Date, default: null },
+      /**
+       * The summary table's own counts.
+       *
+       * Worth keeping because they are a second account of the same person
+       * from a different day, and the two disagreeing is exactly the thing
+       * the economist needs told.
+       */
+      totalLoans: { type: Number, default: null },
+      overdueLoans: { type: Number, default: null },
       readMode: { type: String, default: '' },
       /** True when the buyer typed it because the document could not be read. */
       declared: { type: Boolean, default: false },

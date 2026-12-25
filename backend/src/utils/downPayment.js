@@ -107,7 +107,7 @@ const calculateDownPayment = ({
   if (!isPolicyComplete(policy)) {
     return fail(
       'policy_incomplete',
-      'Зээлийн бодлого бүрэн тохируулаагүй тул автомат тооцоо хийгдээгүй.'
+      'Урьдчилгааны тооцоог зээлийн эдийн засагч гаргана.'
     );
   }
   if (!isNumber(price) || toNumber(price) <= 0) {
