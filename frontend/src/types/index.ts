@@ -422,6 +422,8 @@ export interface StatementReading {
   ok: boolean;
   files?: string[];
   unreadable?: { name: string; reason: string }[];
+  /** True when no bank's layout was recognised and the balances were read instead. */
+  generic?: boolean;
   summary?: StatementSummary;
   message?: string;
 }

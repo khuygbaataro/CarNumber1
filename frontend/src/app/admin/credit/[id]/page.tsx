@@ -421,13 +421,37 @@ export default function AdminCreditDetailPage({
               {readingError && <p className="mt-3 text-sm text-red-600">{readingError}</p>}
 
               {reading && !reading.ok && (
-                <p className="mt-3 text-sm text-gray-600">
-                  {reading.message || t.admin.credit.stNone}
-                </p>
+                <div className="mt-3 space-y-1">
+                  <p className="text-sm text-gray-600">
+                    {reading.message || t.admin.credit.stNone}
+                  </p>
+                  {/* The reason used to be inside the results, which is
+                      the one place it could not be read when there were
+                      none. */}
+                  {!!(reading.unreadable || []).length && (
+                    <>
+                      <p className="pt-1 text-xs font-medium text-gray-500">
+                        {t.admin.credit.stWhy}
+                      </p>
+                      {(reading.unreadable || []).map(
+                        (u: { name: string; reason: string }, i: number) => (
+                          <p key={i} className="text-xs text-amber-700">
+                            {t.admin.credit.stUnreadable(u.name, u.reason)}
+                          </p>
+                        )
+                      )}
+                    </>
+                  )}
+                </div>
               )}
 
               {reading?.summary && (
                 <div className="mt-4 space-y-4">
+                  {reading.generic && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      {t.admin.credit.stGeneric}
+                    </p>
+                  )}
                   <p className="text-sm text-gray-600">
                     {t.admin.credit.stPeriod}:{' '}
                     <span className="font-semibold text-ink">

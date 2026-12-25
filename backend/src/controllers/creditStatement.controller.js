@@ -18,6 +18,7 @@ const CreditApplication = require('../models/CreditApplication');
 const ApiError = require('../utils/ApiError');
 const { extractPdfText } = require('../utils/pdfText');
 const { parseKhanStatement } = require('../utils/khanStatement');
+const { parseAnyStatement } = require('../utils/anyStatement');
 const { summarise } = require('../utils/statementAnalysis');
 const { downloadUrl } = require('./creditDocument.controller');
 
@@ -59,17 +60,37 @@ const analyseStatements = async (req, res, next) => {
     for (const doc of files) {
       const buf = await fetchDocument(doc);
       if (!buf) {
-        unreadable.push({ name: doc.originalName, reason: 'татаж чадсангүй' });
+        unreadable.push({
+          name: doc.originalName,
+          reason: `татаж чадсангүй (${fetchDocument.lastReason || 'тодорхойгүй'})`,
+        });
         continue;
       }
       const text = await extractPdfText(buf, { maxPages: MAX_PAGES, maxChars: MAX_CHARS });
       if (!text.readable) {
-        unreadable.push({ name: doc.originalName, reason: 'уншигдсангүй' });
+        unreadable.push({
+          name: doc.originalName,
+          reason: 'PDF-д текст алга — зураг эсвэл сканнердсан хуулга бололтой',
+        });
         continue;
       }
-      const parsed = parseKhanStatement(text.text);
+
+      /**
+       * Khan first, because that one is read exactly: its rows are known
+       * and the sum is held against the total the bank itself printed.
+       * Any other bank falls to the general reader, which knows no
+       * layouts and works from the balances alone.
+       */
+      let parsed = parseKhanStatement(text.text);
+      if (!parsed.ok) parsed = parseAnyStatement(text.text);
       if (!parsed.ok) {
-        unreadable.push({ name: doc.originalName, reason: 'Хаан банкны хэлбэр биш' });
+        unreadable.push({
+          name: doc.originalName,
+          reason:
+            parsed.reason === 'does-not-check-out'
+              ? `багана тулгалтаар таарсангүй (${parsed.agreed}/${parsed.checked} мөр)`
+              : 'гүйлгээний мөр олдсонгүй',
+        });
         continue;
       }
       parts.push({ name: doc.originalName, parsed });
@@ -98,6 +119,11 @@ const analyseStatements = async (req, res, next) => {
       statedDebit: parts.reduce((s, p) => s + (p.parsed.statedDebit || 0), 0),
     };
 
+    // Whether the figures below were held against the bank's own total,
+    // or only against each line's arithmetic. The economist should know
+    // which of the two they are looking at.
+    const generic = parts.some((p) => p.parsed.generic);
+
     const summary = summarise(merged, { holder: application.fullName || '' });
 
     res.json({
@@ -106,6 +132,7 @@ const analyseStatements = async (req, res, next) => {
         ok: true,
         files: parts.map((p) => p.name),
         unreadable,
+        generic,
         summary,
       },
     });

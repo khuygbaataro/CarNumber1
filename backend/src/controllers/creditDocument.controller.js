@@ -190,7 +190,14 @@ const confirmDocument = async ({ publicId, kind, bank, originalName }) => {
  */
 const downloadUrl = (doc) => {
   const expiresAt = Math.round(Date.now() / 1000) + DOWNLOAD_TTL_SECONDS;
-  return cloudinary.utils.private_download_url(doc.publicId, doc.format, {
+  /**
+   * A raw asset carries its extension in its own id, so the format must
+   * not be sent as well — the download endpoint joins the two and looks
+   * for a file under a name it does not have. Documents stored before
+   * the ids carried an extension still need it supplied.
+   */
+  const inId = /\.[a-z0-9]+$/i.test(doc.publicId);
+  return cloudinary.utils.private_download_url(doc.publicId, inId ? '' : doc.format, {
     resource_type: doc.resourceType || RESOURCE_TYPE,
     type: 'authenticated',
     expires_at: expiresAt,
@@ -215,18 +222,45 @@ const CONTENT_TYPES = {
  * endpoint sends everything as an attachment, which is how a reference
  * ended up on disk as a nameless blob instead of on screen.
  */
+/**
+ * The same bytes by signed delivery rather than through the download
+ * API. Kept as a second way in: the two endpoints disagree about how a
+ * raw asset's name and its format go together, and a document the
+ * economist is waiting on is worth asking for twice.
+ */
+const deliveryUrl = (doc) =>
+  cloudinary.url(doc.publicId, {
+    resource_type: doc.resourceType || RESOURCE_TYPE,
+    type: 'authenticated',
+    sign_url: true,
+    secure: true,
+  });
+
+/**
+ * Fetches a document, and when it cannot, says why.
+ *
+ * The reason matters more than it looks. "Could not read the statement"
+ * tells the economist nothing they can act on; a 404 against a 401 is
+ * the difference between a file that is gone and one we are asking for
+ * wrongly.
+ */
 const fetchDocument = async (doc, timeoutMs = 20000) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(downloadUrl(doc), { signal: controller.signal });
-    if (!res.ok) return null;
-    return Buffer.from(await res.arrayBuffer());
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const tried = [];
+  for (const url of [downloadUrl(doc), deliveryUrl(doc)]) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      tried.push(String(res.status));
+    } catch {
+      tried.push('тасарлаа');
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  fetchDocument.lastReason = tried.join(' / ');
+  return null;
 };
 
 /** Removes one document. Used by the retention sweep and by confirm above. */
@@ -272,6 +306,7 @@ const storeScreeningFile = (buffer, kind) =>
   });
 
 module.exports = {
+  deliveryUrl,
   fetchDocument,
   CONTENT_TYPES,
   createUploadSignature,
