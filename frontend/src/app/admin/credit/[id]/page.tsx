@@ -12,6 +12,7 @@ import {
   CreditReview,
   CreditScreeningLoan,
   CreditStatus,
+  StatementReading,
 } from '@/types';
 import {
   CREDIT_STATUSES,
@@ -55,6 +56,10 @@ export default function AdminCreditDetailPage({
 
   // What the office found out. Kept in its own state so the economist can
   // type a score, save, and watch the gates below re-run on the answer.
+  const [reading, setReading] = useState<StatementReading | null>(null);
+  const [readingBusy, setReadingBusy] = useState(false);
+  const [readingError, setReadingError] = useState('');
+
   const [uw, setUw] = useState<CreditUnderwriting>(BLANK_UNDERWRITING);
 
   // The assistant's notes on this file. Loaded with the record, so an
@@ -78,10 +83,23 @@ export default function AdminCreditDetailPage({
       })
       .catch(() => live && setError(t.admin.credit.notFound))
       .finally(() => live && setLoading(false));
-    return () => {
+  return () => {
       live = false;
     };
   }, [id]);
+
+  /** Reading the statements is the economist asking, so it runs on a click. */
+  const runReading = async () => {
+    setReadingBusy(true);
+    setReadingError('');
+    try {
+      setReading(await adminApi.analyseStatement(id));
+    } catch {
+      setReadingError(t.admin.credit.stFailed);
+    } finally {
+      setReadingBusy(false);
+    }
+  };
 
   /**
    * One turn with the assistant. An empty box means "read it and tell me
@@ -382,6 +400,112 @@ export default function AdminCreditDetailPage({
               </>
             )}
           </Panel>
+
+          {/* --- what the statements say --- */}
+          {app.documents?.some((d) => d.kind === 'statement') && (
+            <Panel title={t.admin.credit.stTitle}>
+              <button
+                type="button"
+                onClick={runReading}
+                disabled={readingBusy}
+                className="btn-outline text-sm"
+              >
+                {readingBusy
+                  ? t.admin.credit.stRunning
+                  : reading
+                    ? t.admin.credit.stAgain
+                    : t.admin.credit.stRun}
+              </button>
+
+              {readingError && <p className="mt-3 text-sm text-red-600">{readingError}</p>}
+
+              {reading && !reading.ok && (
+                <p className="mt-3 text-sm text-gray-600">
+                  {reading.message || t.admin.credit.stNone}
+                </p>
+              )}
+
+              {reading?.summary && (
+                <div className="mt-4 space-y-4">
+                  <p className="text-sm text-gray-600">
+                    {t.admin.credit.stPeriod}:{' '}
+                    <span className="font-semibold text-ink">
+                      {(reading.summary.from || '').slice(0, 10)} —{' '}
+                      {(reading.summary.to || '').slice(0, 10)}
+                    </span>{' '}
+                    · {t.admin.credit.stMonths(reading.summary.months)} ·{' '}
+                    {t.admin.credit.stRows(reading.summary.rowCount)}
+                  </p>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Figure label={t.admin.credit.stIn} value={reading.summary.credit.total} />
+                    <Figure label={t.admin.credit.stOut} value={reading.summary.debit.total} />
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl border border-line bg-white p-3">
+                    <Line
+                      label={t.admin.credit.stSalary}
+                      value={reading.summary.credit.salary}
+                      note={`${t.admin.credit.stSalaryMonthly}: ${money(reading.summary.salaryMonthly)}`}
+                    />
+                    <Line
+                      label={t.admin.credit.stLoanOut}
+                      value={reading.summary.credit.loan_out}
+                      note={t.admin.credit.stLoanOutNote}
+                    />
+                    <Line
+                      label={t.admin.credit.stLoanPay}
+                      value={reading.summary.debit.loan_pay}
+                      note={money(reading.summary.loanPaymentMonthly)}
+                    />
+                    <Line label={t.admin.credit.stOwn} value={reading.summary.credit.own} />
+                    <Line
+                      label={t.admin.credit.stOther}
+                      value={reading.summary.credit.other}
+                      note={t.admin.credit.stOtherNote(reading.summary.unexplainedCount)}
+                    />
+                  </div>
+
+                  {reading.summary.unexplained.length > 0 && (
+                    <div>
+                      <p className="eyebrow mb-2">{t.admin.credit.stBiggest}</p>
+                      <ul className="divide-y divide-gray-100 rounded-xl border border-line bg-white">
+                        {reading.summary.unexplained.map((u: { date: string; amount: number; note: string }, i: number) => (
+                          <li key={i} className="flex items-baseline justify-between gap-3 px-3 py-2">
+                            <span className="min-w-0 flex-1 truncate text-xs text-gray-600">
+                              <span className="text-gray-400">{String(u.date).slice(0, 10)}</span>{' '}
+                              {u.note || '—'}
+                            </span>
+                            <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+                              {money(u.amount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {reading.summary.tallies && (
+                    <p
+                      className={`text-xs ${
+                        reading.summary.tallies.agrees ? 'text-gray-500' : 'font-semibold text-red-600'
+                      }`}
+                    >
+                      {reading.summary.tallies.agrees
+                        ? t.admin.credit.stAgrees
+                        : t.admin.credit.stDisagrees}
+                    </p>
+                  )}
+
+                  {(reading.unreadable || []).map((u: { name: string; reason: string }, i: number) => (
+                    <p key={i} className="text-xs text-amber-700">
+                      {t.admin.credit.stUnreadable(u.name, u.reason)}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </Panel>
+          )}
 
           {/* --- the maths, once there is any --- */}
           <Panel title={t.admin.credit.reviewTitle}>
@@ -895,5 +1019,31 @@ function Check({
         {hint && <span className="block text-xs text-gray-500">{hint}</span>}
       </span>
     </label>
+  );
+}
+
+
+/** A headline figure. */
+function Figure({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="figure-box">
+      <p className="eyebrow">{label}</p>
+      <p className="mt-1 text-lg font-bold tabular-nums text-ink">{money(Math.round(value))}</p>
+    </div>
+  );
+}
+
+/** One line of the breakdown: what it is, how much, and why it matters. */
+function Line({ label, value, note }: { label: string; value: number; note?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="text-sm text-gray-600">
+        {label}
+        {note ? <span className="ml-2 text-xs text-gray-400">{note}</span> : null}
+      </span>
+      <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+        {money(Math.round(value || 0))}
+      </span>
+    </div>
   );
 }

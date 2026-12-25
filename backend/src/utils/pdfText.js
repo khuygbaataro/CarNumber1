@@ -77,7 +77,19 @@ const cMapUrl = assetDir('cmaps');
  * Never throws for a bad file: a caller deciding somebody's loan should get
  * a reason, not an exception. Returns `{ readable, text, pages, reason }`.
  */
-const extractPdfText = async (buf) => {
+/**
+ * `limits` raises the two caps for one call.
+ *
+ * The defaults suit a reference: a page or two, read to decide something.
+ * A bank statement is a different animal — the six months an economist asks
+ * for runs to eighteen pages and 150,000 characters, and a statement cut off
+ * at twenty thousand reports an income that is simply wrong, with nothing on
+ * screen to say it was cut. The caller that knows it is holding a statement
+ * says so and gets the whole thing.
+ */
+const extractPdfText = async (buf, limits = {}) => {
+  const maxPages = Math.min(Number(limits.maxPages) || MAX_PAGES, 200);
+  const maxChars = Math.min(Number(limits.maxChars) || MAX_CHARS, 1000000);
   if (!Buffer.isBuffer(buf) || buf.length === 0) {
     return { readable: false, text: '', pages: 0, reason: 'empty' };
   }
@@ -101,9 +113,9 @@ const extractPdfText = async (buf) => {
       useSystemFonts: false,
     }).promise;
 
-    const pages = Math.min(doc.numPages, MAX_PAGES);
+    const pages = Math.min(doc.numPages, maxPages);
     let text = '';
-    for (let i = 1; i <= pages && text.length < MAX_CHARS; i += 1) {
+    for (let i = 1; i <= pages && text.length < maxChars; i += 1) {
       const page = await doc.getPage(i);
       const content = await page.getTextContent();
       text += `${content.items
@@ -116,7 +128,7 @@ const extractPdfText = async (buf) => {
       .replace(/[ \t]+/g, ' ')
       .replace(/\n{3,}/g, '\n\n')
       .trim()
-      .slice(0, MAX_CHARS);
+      .slice(0, maxChars);
 
     if (text.length < MIN_USEFUL_CHARS) {
       return { readable: false, text, pages: doc.numPages, reason: 'no-text' };

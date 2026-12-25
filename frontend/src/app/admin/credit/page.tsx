@@ -6,7 +6,6 @@ import { adminApi } from '@/lib/adminApi';
 import { CreditApplication, CreditStatus } from '@/types';
 import {
   CREDIT_STATUSES,
-  analysisLabel,
   creditStatusClass,
   creditStatusLabel,
   money,
@@ -152,9 +151,6 @@ export default function AdminCreditPage() {
                     <td className="px-4 py-3">
                       <span className="block max-w-[220px] truncate text-gray-700">
                         {a.vehicle.name}
-                      </span>
-                      <span className="block text-xs text-gray-400">
-                        {analysisLabel(a.analysisState)}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums text-ink">

@@ -1,3 +1,4 @@
+import type { StatementReading } from '@/types';
 import { API_URL } from './api';
 import { getToken, clearToken } from './auth';
 import {
@@ -151,6 +152,9 @@ export const adminApi = {
    * These links are deliberately short-lived, so one handed out when the
    * page loaded is dead by the time anybody reads far enough to want it.
    */
+  analyseStatement: (id: string) =>
+    request<StatementReading>(`/credit/applications/${id}/statement`, { method: 'POST' }),
+
   documentLink: (id: string, docId: string) =>
     request<{ url: string }>(`/credit/applications/${id}/documents/${docId}/link`),
   updateCreditApplication: (

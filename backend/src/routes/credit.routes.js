@@ -20,6 +20,7 @@ const {
   getScreening,
 } = require('../controllers/creditScreen.controller');
 const { transcribeVoice, composeVoice } = require('../controllers/creditVoice.controller');
+const { analyseStatements } = require('../controllers/creditStatement.controller');
 const { protect } = require('../middleware/auth.middleware');
 
 const router = express.Router();
@@ -103,6 +104,13 @@ router.post('/applications', applyLimiter, createApplication);
 router.get('/applications', protect, listApplications);
 router.get('/applications/:id', protect, getApplication);
 router.get('/applications/:id/documents/:docId/link', protect, getDocumentLink);
+
+/**
+ * Reading the statements is asked for, not automatic: eighteen pages take a
+ * moment to fetch and parse, and nothing is gained by making the applicant
+ * wait for it at the moment they press send.
+ */
+router.post('/applications/:id/statement', protect, analyseStatements);
 router.patch('/applications/:id', protect, updateApplication);
 
 // The economist's assistant. Staff only, and it reads one file at a time.

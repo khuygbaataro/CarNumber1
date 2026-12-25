@@ -400,3 +400,28 @@ export interface CreditUnderwriting {
   vehicleValuation: number | null;
 }
 
+
+/** What reading the attached bank statements produced. Every figure is a sum
+ *  the server computed from parsed rows, never a number a model wrote. */
+export interface StatementSummary {
+  from: string | null;
+  to: string | null;
+  months: number;
+  rowCount: number;
+  credit: Record<string, number>;
+  debit: Record<string, number>;
+  salaryMonthly: number;
+  earnedMonthly: number;
+  loanPaymentMonthly: number;
+  unexplained: { date: string; amount: number; note: string }[];
+  unexplainedCount: number;
+  tallies: { credit: number; debit: number; agrees: boolean } | null;
+}
+
+export interface StatementReading {
+  ok: boolean;
+  files?: string[];
+  unreadable?: { name: string; reason: string }[];
+  summary?: StatementSummary;
+  message?: string;
+}
