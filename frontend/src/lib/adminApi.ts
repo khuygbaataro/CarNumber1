@@ -156,7 +156,8 @@ export const adminApi = {
     request<StatementReading>(`/credit/applications/${id}/statement`, { method: 'POST' }),
 
   documentLink: (id: string, docId: string) =>
-    request<{ url: string }>(`/credit/applications/${id}/documents/${docId}/link`),
+    request<{ ticket: string }>(`/credit/applications/${id}/documents/${docId}/link`),
+
   updateCreditApplication: (
     id: string,
     patch: {

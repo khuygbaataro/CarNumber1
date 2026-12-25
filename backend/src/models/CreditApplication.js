@@ -142,6 +142,16 @@ const creditApplicationSchema = new mongoose.Schema(
     },
     wantsZeroDown: { type: Boolean, default: false },
 
+    /**
+     * How many files the buyer sent that never made it into storage.
+     *
+     * A document that fails to confirm used to disappear without a word, so
+     * an application could arrive looking as though no statement had ever
+     * been attached. The economist needs to know the difference between a
+     * buyer who sent nothing and a buyer whose file was lost.
+     */
+    docsRejected: { type: Number, default: 0 },
+
     // --- what they told us (step 2) ---
     declared: {
       employment: { type: String, enum: EMPLOYMENT, default: 'other' },

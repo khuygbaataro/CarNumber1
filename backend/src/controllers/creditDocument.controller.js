@@ -46,10 +46,10 @@ const KINDS = new Set(['cib', 'statement', 'score']);
  * the Cloudinary console; it is not a secret and is not relied on for one.
  * The 24 random bytes are what make the id unguessable.
  */
-const mintPublicId = (kind) => {
+const mintPublicId = (kind, ext = '') => {
   const now = new Date();
   const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-  return `${FOLDER}/${month}/${kind}-${crypto.randomBytes(24).toString('hex')}`;
+  return `${FOLDER}/${month}/${kind}-${crypto.randomBytes(24).toString('hex')}${ext}`;
 };
 
 /** True when an id is one this file could have minted. */
@@ -77,8 +77,32 @@ const createUploadSignature = async (req, res, next) => {
       throw new ApiError(503, 'Файл хүлээн авах тохиргоо дутуу байна');
     }
 
+    /**
+     * The extension goes into the public_id, and it matters twice over.
+     *
+     * A raw Cloudinary resource has no `format` of its own — the extension
+     * in the id IS the format. Without one, the confirm step below read an
+     * empty format, decided the file was of a type we do not accept, and
+     * deleted it: every bank statement uploaded this way was destroyed on
+     * arrival, which is why no statement ever reached an economist.
+     *
+     * It also decides what the browser does with the file. No extension
+     * means octet-stream, which downloads as a nameless blob nothing will
+     * open. With one, the PDF opens in the viewer.
+     *
+     * Only a whitelisted extension is accepted, and the unguessable part is
+     * still the server's: the client picks the suffix, never the name.
+     */
+    const asked = String(req.body?.format || '')
+      .toLowerCase()
+      .replace(/^\./, '')
+      .replace(/[^a-z0-9]/g, '');
+    if (!ALLOWED_FORMATS.has(asked)) {
+      throw new ApiError(400, 'PDF эсвэл зураг хавсаргана уу.');
+    }
+
     const timestamp = Math.round(Date.now() / 1000);
-    const publicId = mintPublicId(kind);
+    const publicId = mintPublicId(kind, `.${asked}`);
 
     // Only these three are signed, so only these three may be sent. Adding
     // a parameter at the browser would break the signature, which is what
@@ -127,7 +151,13 @@ const confirmDocument = async ({ publicId, kind, bank, originalName }) => {
     return null; // never uploaded, or already gone
   }
 
-  const format = String(resource.format || '')
+  /**
+   * A raw resource reports no format, so the extension in the id is the
+   * only thing to go on. Cloudinary's own value is still preferred where
+   * it exists, for the image types that do report one.
+   */
+  const fromId = (publicId.match(/\.([a-z0-9]+)$/i) || [])[1] || '';
+  const format = String(resource.format || fromId)
     .toLowerCase()
     .replace(/^\./, '');
   const bytes = Number(resource.bytes) || 0;
@@ -165,6 +195,38 @@ const downloadUrl = (doc) => {
     type: 'authenticated',
     expires_at: expiresAt,
   });
+};
+
+/** What the browser should call a file of this format when it shows it. */
+const CONTENT_TYPES = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+};
+
+/**
+ * Fetches one document's bytes from Cloudinary.
+ *
+ * The file is private, so the showroom's own server does the fetching and
+ * hands the result to the economist's browser. Cloudinary's download
+ * endpoint sends everything as an attachment, which is how a reference
+ * ended up on disk as a nameless blob instead of on screen.
+ */
+const fetchDocument = async (doc, timeoutMs = 20000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(downloadUrl(doc), { signal: controller.signal });
+    if (!res.ok) return null;
+    return Buffer.from(await res.arrayBuffer());
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 /** Removes one document. Used by the retention sweep and by confirm above. */
@@ -210,6 +272,8 @@ const storeScreeningFile = (buffer, kind) =>
   });
 
 module.exports = {
+  fetchDocument,
+  CONTENT_TYPES,
   createUploadSignature,
   storeScreeningFile,
   confirmDocument,

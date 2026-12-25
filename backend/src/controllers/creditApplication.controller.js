@@ -12,9 +12,12 @@ const { assess } = require('../utils/underwriting');
 const {
   confirmDocument,
   downloadUrl,
+  fetchDocument,
   destroyDocument,
+  CONTENT_TYPES,
   DOWNLOAD_TTL_SECONDS,
 } = require('./creditDocument.controller');
+const { signToken, verifyToken } = require('../utils/token');
 
 /**
  * Taking in a credit pre-qualification request, and showing it to the one
@@ -270,6 +273,8 @@ const createApplication = async (req, res, next) => {
 
     const configured = isPolicyComplete(policy);
 
+    const docsRejected = Math.max(0, submitted.length - documents.length);
+
     const hasStatement = documents.some((d) => d.kind === 'statement');
     const reference = mintReference();
 
@@ -302,6 +307,7 @@ const createApplication = async (req, res, next) => {
       transcript,
       declared,
       documents,
+      docsRejected,
       ...(screeningRecord ? { screening: screeningRecord } : {}),
       ...(declaredUnderwriting ? { underwriting: declaredUnderwriting } : {}),
       analysisState,
@@ -433,6 +439,12 @@ const getApplication = async (req, res, next) => {
      * careful reader would say out loud about the pair of documents.
      */
     const documentWarnings = screeningWarnings(application.screening);
+    if (application.docsRejected > 0) {
+      documentWarnings.unshift(
+        `Үйлчлүүлэгч ${application.docsRejected} файл хавсаргасан боловч хадгалагдаагүй байна. ` +
+          'Дахин илгээхийг хүснэ үү.'
+      );
+    }
 
     res.json({
       success: true,
@@ -467,7 +479,67 @@ const getDocumentLink = async (req, res, next) => {
     );
     if (!doc) throw new ApiError(404, 'Баримт олдсонгүй');
 
-    res.json({ success: true, data: { url: downloadUrl(doc) } });
+    /**
+     * A ticket for this one document, good for a few minutes.
+     *
+     * The economist's browser cannot put an Authorization header on a new
+     * tab, so the authority has to travel in the address. It is scoped to a
+     * single document and expires on its own, which is the shape the
+     * showroom asked for: only a member of staff opens the file, and only
+     * through a link with a clock on it.
+     */
+    const ticket = signToken({ doc: String(doc._id), app: String(req.params.id) }, '10m');
+    res.json({ success: true, data: { ticket } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/credit/applications/:id/documents/:docId/view?t=…
+ *
+ * Shows the document instead of handing it over. Cloudinary's own download
+ * endpoint marks everything as an attachment, so a bureau reference arrived
+ * on the economist's disk as a nameless file that nothing would open. Here
+ * the server fetches the bytes and says plainly what they are, so the PDF
+ * opens in the browser's viewer in a tab of its own.
+ */
+const viewDocument = async (req, res, next) => {
+  try {
+    let claim;
+    try {
+      claim = verifyToken(String(req.query.t || ''));
+    } catch {
+      throw new ApiError(401, 'Линкийн хугацаа дууссан байна. Хуудсаа сэргээнэ үү.');
+    }
+    if (claim.doc !== String(req.params.docId) || claim.app !== String(req.params.id)) {
+      throw new ApiError(403, 'Хандах эрхгүй байна.');
+    }
+
+    const application = await CreditApplication.findById(req.params.id)
+      .select('documents')
+      .lean();
+    const doc = (application?.documents || []).find(
+      (d) => String(d._id) === String(req.params.docId)
+    );
+    if (!doc) throw new ApiError(404, 'Баримт олдсонгүй');
+
+    const buf = await fetchDocument(doc);
+    if (!buf) throw new ApiError(502, 'Файлыг татаж чадсангүй.');
+
+    /** A file name is user input; quotes and line breaks have no business
+     *  in a header. */
+    const name = String(doc.originalName || `${doc.kind}.${doc.format}`)
+      .replace(/[^\w.\- ]+/g, '_')
+      .slice(0, 100);
+
+    res.setHeader('Content-Type', CONTENT_TYPES[doc.format] || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${name}"`);
+    res.setHeader('Content-Length', String(buf.length));
+    // Nobody's bank statement belongs in a shared cache, or in a cache at all.
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(buf);
   } catch (error) {
     next(error);
   }
@@ -613,6 +685,7 @@ const deleteApplication = async (req, res, next) => {
 };
 
 module.exports = {
+  viewDocument,
   createApplication,
   listApplications,
   getApplication,

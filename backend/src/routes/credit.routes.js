@@ -5,6 +5,7 @@ const {
   listApplications,
   getApplication,
   getDocumentLink,
+  viewDocument,
   updateApplication,
   deleteApplication,
 } = require('../controllers/creditApplication.controller');
@@ -104,6 +105,12 @@ router.post('/applications', applyLimiter, createApplication);
 router.get('/applications', protect, listApplications);
 router.get('/applications/:id', protect, getApplication);
 router.get('/applications/:id/documents/:docId/link', protect, getDocumentLink);
+
+/**
+ * Viewing carries its own ticket instead of a session, because a new tab
+ * cannot be given a header. The ticket names one document and expires.
+ */
+router.get('/applications/:id/documents/:docId/view', viewDocument);
 
 /**
  * Reading the statements is asked for, not automatic: eighteen pages take a

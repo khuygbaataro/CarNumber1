@@ -131,7 +131,7 @@ export default function CreditForm({
 
     set({ file, publicId: '', progress: 0, state: 'uploading', error: '' });
     try {
-      const sig = await getUploadSignature(kind);
+      const sig = await getUploadSignature(kind, file.name);
       await uploadCreditFile(sig, file, (p) =>
         set({ file, publicId: '', progress: p, state: 'uploading', error: '' })
       );

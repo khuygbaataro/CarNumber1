@@ -145,7 +145,7 @@ export default function CreditChat({
 
     setUploading(kind);
     try {
-      const sig = await getUploadSignature(kind);
+      const sig = await getUploadSignature(kind, file.name);
       await uploadCreditFile(sig, file);
       setUploaded((u) => ({ ...u, [kind]: file.name }));
       await send({

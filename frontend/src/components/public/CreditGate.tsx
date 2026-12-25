@@ -366,7 +366,7 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
       const documents: CreditDocumentRef[] = [];
       for (let i = 0; i < statementFiles.length; i += 1) {
         const f = statementFiles[i];
-        const sig = await getUploadSignature('statement');
+        const sig = await getUploadSignature('statement', f.name);
         await uploadCreditFile(sig, f, (p) =>
           setProgress(Math.round((i * 100 + p) / statementFiles.length))
         );

@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { adminApi } from '@/lib/adminApi';
+import { API_URL } from '@/lib/api';
 import {
   AssistantTurn,
   CreditApplication,
@@ -783,10 +784,14 @@ function OpenDoc({ appId, docId }: { appId: string; docId?: string }) {
       disabled={busy}
       className="btn-outline shrink-0 px-4 py-1.5 text-xs"
       onClick={async () => {
+        // The tab is opened on the click itself, before the await: a tab
+        // opened after one is a popup as far as the browser is concerned,
+        // and gets blocked.
         const tab = window.open('', '_blank', 'noopener,noreferrer');
         setBusy(true);
         try {
-          const { url } = await adminApi.documentLink(appId, docId);
+          const { ticket } = await adminApi.documentLink(appId, docId);
+          const url = `${API_URL}/credit/applications/${appId}/documents/${docId}/view?t=${encodeURIComponent(ticket)}`;
           if (tab) tab.location.href = url;
           else window.location.href = url;
         } catch {

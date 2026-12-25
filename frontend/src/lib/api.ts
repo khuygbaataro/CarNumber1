@@ -299,12 +299,17 @@ export async function screenScore(
  * nothing here the browser could point somewhere else.
  */
 export async function getUploadSignature(
-  kind: CreditDocumentKind
+  kind: CreditDocumentKind,
+  fileName: string
 ): Promise<UploadSignature> {
+  // The extension travels with the request so the stored file keeps it.
+  // Without one the server cannot tell a PDF from anything else, and the
+  // browser will not show the file — it downloads a nameless blob instead.
+  const format = (fileName.split('.').pop() || '').toLowerCase();
   const res = await fetch(`${API_URL}/credit/upload-signature`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind }),
+    body: JSON.stringify({ kind, format }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.message || 'Файл илгээхэд алдаа гарлаа');
