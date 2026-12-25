@@ -41,6 +41,16 @@ import { t } from '@/lib/labels';
 
 const MAX_GATE_MB = 4;
 const MAX_STATEMENT_MB = 15;
+/**
+ * How many statement files one request may carry.
+ *
+ * Banks here hand out statements three months at a time, so the six months
+ * the showroom asks for is two downloads, sometimes three when a quarter
+ * falls awkwardly. A single-file box quietly asked people for something
+ * their bank does not give them.
+ */
+const MAX_STATEMENTS = 3;
+
 const STATEMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
 interface Props {
@@ -85,6 +95,72 @@ function FilePick({
         disabled={disabled}
         className="sr-only"
         onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+      />
+      {hint && <p className="mt-1.5 text-xs text-gray-500">{hint}</p>}
+    </div>
+  );
+}
+
+/** The statement box: several files, each removable. */
+function MultiFilePick({
+  id,
+  files,
+  onChange,
+  accept,
+  hint,
+  disabled,
+}: {
+  id: string;
+  files: File[];
+  onChange: (f: File[]) => void;
+  accept: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const full = files.length >= MAX_STATEMENTS;
+  return (
+    <div>
+      {files.length > 0 && (
+        <ul className="mb-2 space-y-1.5">
+          {files.map((f, i) => (
+            <li
+              key={`${f.name}-${i}`}
+              className="flex items-center justify-between gap-3 rounded-xl border border-brand bg-brand-tint px-3 py-2"
+            >
+              <span className="min-w-0 truncate text-sm font-medium text-brand-ink">{f.name}</span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onChange(files.filter((_, j) => j !== i))}
+                className="shrink-0 rounded-lg px-2 py-0.5 text-xs font-semibold text-gray-500 hover:bg-white hover:text-ink disabled:opacity-50"
+              >
+                {t.credit.gate.removeFile}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <label
+        htmlFor={id}
+        className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-5 text-sm font-medium transition ${
+          'border-line bg-surface text-gray-600 hover:border-brand hover:text-brand-ink'
+        } ${disabled || full ? 'pointer-events-none opacity-50' : ''}`}
+      >
+        {files.length ? t.credit.gate.addFile : t.credit.gate.choose}
+      </label>
+      <input
+        id={id}
+        type="file"
+        multiple
+        accept={accept}
+        disabled={disabled || full}
+        className="sr-only"
+        onChange={(e) => {
+          const picked = Array.from(e.target.files || []);
+          onChange([...files, ...picked].slice(0, MAX_STATEMENTS));
+          // Let the same file be chosen again after a removal.
+          e.target.value = '';
+        }}
       />
       {hint && <p className="mt-1.5 text-xs text-gray-500">{hint}</p>}
     </div>
@@ -149,7 +225,7 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
   const [sector, setSector] = useState('');
   const [activity, setActivity] = useState('');
   const [income, setIncome] = useState('');
-  const [statementFile, setStatementFile] = useState<File | null>(null);
+  const [statementFiles, setStatementFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState(0);
 
   const callPhone = primaryPhone(phone);
@@ -218,21 +294,29 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
       if (!sector) throw new Error('Үйл ажиллагааны чиглэлээ сонгоно уу.');
       if (activity.trim().length < 15) throw new Error('Үйл ажиллагаагаа дэлгэрэнгүй бичнэ үү.');
       if (!(Number(income) > 0)) throw new Error('Сарын ойролцоо орлогоо бичнэ үү.');
-      if (!statementFile) throw new Error(t.credit.gate.needFile);
-      if (!STATEMENT_TYPES.includes(statementFile.type)) {
-        throw new Error('PDF эсвэл зураг хавсаргана уу.');
-      }
-      if (statementFile.size > MAX_STATEMENT_MB * 1024 * 1024) {
-        throw new Error(t.credit.gate.tooBig(MAX_STATEMENT_MB));
+      if (!statementFiles.length) throw new Error(t.credit.gate.needFile);
+      for (const f of statementFiles) {
+        if (!STATEMENT_TYPES.includes(f.type)) {
+          throw new Error('PDF эсвэл зураг хавсаргана уу.');
+        }
+        if (f.size > MAX_STATEMENT_MB * 1024 * 1024) {
+          throw new Error(t.credit.gate.tooBig(MAX_STATEMENT_MB));
+        }
       }
 
-      // Six months of statements does not fit through the API, so this one
-      // goes straight to Cloudinary on a signature the server minted.
-      const sig = await getUploadSignature('statement');
-      await uploadCreditFile(sig, statementFile, setProgress);
-      const documents: CreditDocumentRef[] = [
-        { kind: 'statement', publicId: sig.publicId, originalName: statementFile.name },
-      ];
+      // Six months of statements does not fit through the API, so these go
+      // straight to Cloudinary on signatures the server minted. One at a
+      // time: a phone on a Mongolian mobile connection does not thank you
+      // for three concurrent uploads, and the bar should mean something.
+      const documents: CreditDocumentRef[] = [];
+      for (let i = 0; i < statementFiles.length; i += 1) {
+        const f = statementFiles[i];
+        const sig = await getUploadSignature('statement');
+        await uploadCreditFile(sig, f, (p) =>
+          setProgress(Math.round((i * 100 + p) / statementFiles.length))
+        );
+        documents.push({ kind: 'statement', publicId: sig.publicId, originalName: f.name });
+      }
 
       const res = await createCreditApplication({
         screeningId: screening!.sessionId,
@@ -502,10 +586,10 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
               </div>
               <div>
                 <p className="label">{t.credit.gate.statement}</p>
-                <FilePick
+                <MultiFilePick
                   id="cg-statement"
-                  file={statementFile}
-                  onPick={setStatementFile}
+                  files={statementFiles}
+                  onChange={setStatementFiles}
                   accept=".pdf,image/*"
                   hint={t.credit.gate.statementHint}
                   disabled={busy}

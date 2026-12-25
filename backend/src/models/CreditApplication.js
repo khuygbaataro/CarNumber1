@@ -219,6 +219,57 @@ const creditApplicationSchema = new mongoose.Schema(
       vehicleValuation: { type: Number, default: null },
     },
 
+    /**
+     * What the gates read off the documents, before any human touched it.
+     *
+     * Kept verbatim and separate from `underwriting` on purpose. The
+     * economist's record is theirs to correct — they may well read a
+     * creditor the model misread, or a score off a page it could not parse
+     * — and once they do, the two differ. Keeping the machine's original
+     * reading here means the page can show both, and a correction is
+     * visible as a correction rather than quietly replacing the evidence.
+     *
+     * Empty on an application that never walked the gates.
+     */
+    screening: {
+      at: { type: Date, default: null },
+      cib: {
+        state: { type: String, enum: ['none', 'pass', 'fail', 'review'], default: 'none' },
+        message: { type: String, default: '' },
+        detail: { type: String, default: '' },
+        badLoans: {
+          type: [{ creditor: String, classification: String, _id: false }],
+          default: [],
+        },
+        /** Every line on the reference, not only the ones that decided. */
+        loans: {
+          type: [
+            {
+              creditor: String,
+              classification: String,
+              amount: { type: Number, default: null },
+              overdueDays: { type: Number, default: null },
+              closed: { type: Boolean, default: false },
+              bad: { type: Boolean, default: false },
+              _id: false,
+            },
+          ],
+          default: [],
+        },
+        readMode: { type: String, default: '' },
+      },
+      score: {
+        state: { type: String, enum: ['none', 'pass', 'fail', 'review'], default: 'none' },
+        message: { type: String, default: '' },
+        detail: { type: String, default: '' },
+        value: { type: Number, default: null },
+        band: { type: String, default: '' },
+        readMode: { type: String, default: '' },
+        /** True when the buyer typed it because the page would not give it up. */
+        declared: { type: Boolean, default: false },
+      },
+    },
+
     // --- what the machine made of it (phases 3 and 4 fill these) ---
     analysisState: { type: String, enum: ANALYSIS, default: 'pending', index: true },
     /** Why it went to a human, when it did. Shown to the economist. */

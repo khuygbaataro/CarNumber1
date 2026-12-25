@@ -218,7 +218,10 @@ export const t = {
         'мянган төгрөгийн борлуулалттай.',
       activityHint: 'Хоёр, гурван өгүүлбэр бичихэд болно. Дэлгэрэнгүй байх тусмаа дээр.',
       statement: 'Сүүлийн 6 сарын банкны хуулга',
-      statementHint: 'PDF эсвэл зураг. 15MB хүртэл.',
+      statementHint:
+        'Сүүлийн 6 сарын хуулга. Банк 3 сараар өгдөг тул 2-3 файл хавсаргаж болно.',
+      addFile: '+ Өөр файл нэмэх',
+      removeFile: 'Хасах',
 
       // files
       choose: 'Файл сонгох',
@@ -778,6 +781,19 @@ export const t = {
       documentsTitle: 'Хавсаргасан баримт',
       docStatement: 'Банкны хуулга',
       docScore: 'Зээлийн онооны лавлагаа',
+      docCib: 'Зээлийн мэдээллийн сангийн лавлагаа',
+      autoTitle: 'Автомат уншилт',
+      autoCib: 'Зээлийн мэдээллийн сан',
+      autoScore: 'Зээлжих зэрэглэлийн оноо',
+      autoCreditor: 'Зээлдүүлэгч',
+      autoClass: 'Ангилал',
+      autoAmount: 'Үлдэгдэл',
+      autoState: 'Төлөв',
+      autoClosed: 'Хаагдсан',
+      autoOpen: 'Нээлттэй',
+      autoOverdue: 'Хугацаа хэтэрсэн',
+      autoOverdueDays: (d: number) => `${d} хоног хэтэрсэн`,
+      autoDeclared: 'Гараар бичсэн',
       noDocuments: 'Баримт хавсаргаагүй байна.',
       open: 'Нээх',
       linkNote: (minutes: number) =>

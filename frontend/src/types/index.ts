@@ -217,7 +217,7 @@ export type CreditStatus =
 export type AnalysisState = 'pending' | 'running' | 'done' | 'failed' | 'manual';
 
 export interface CreditDocument {
-  kind: 'statement' | 'score';
+  kind: 'statement' | 'score' | 'cib';
   bank?: string;
   format: string;
   bytes: number;
@@ -261,6 +261,8 @@ export interface CreditApplication {
   internalNote: string;
   history: CreditHistoryEntry[];
   underwriting?: CreditUnderwriting;
+  /** What the gates read off the documents, before a human touched it. */
+  screening?: CreditScreeningRead;
   /** The economist's working notes with the assistant, kept on the file. */
   assistantThread?: AssistantTurn[];
   /** 'chat' when the assistant on the car page collected it. */
@@ -271,6 +273,38 @@ export interface CreditApplication {
   updatedAt: string;
   /** Only on the detail endpoint: how long its document links last. */
   linkTtlSeconds?: number;
+}
+
+/** One line off the bureau reference, as the reader found it. */
+export interface CreditScreeningLoan {
+  creditor: string;
+  classification: string;
+  amount: number | null;
+  overdueDays: number | null;
+  closed: boolean;
+  bad: boolean;
+}
+
+/** The automatic reading of the two gate documents. */
+export interface CreditScreeningRead {
+  at?: string | null;
+  cib: {
+    state: 'none' | 'pass' | 'fail' | 'review';
+    message: string;
+    detail: string;
+    badLoans: { creditor: string; classification: string }[];
+    loans?: CreditScreeningLoan[];
+    readMode?: string;
+  };
+  score: {
+    state: 'none' | 'pass' | 'fail' | 'review';
+    message: string;
+    detail: string;
+    value: number | null;
+    declared: boolean;
+    band?: string;
+    readMode?: string;
+  };
 }
 
 /** What the browser needs to put one file in Cloudinary and nothing more. */

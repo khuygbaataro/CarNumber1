@@ -87,6 +87,7 @@ const createApplication = async (req, res, next) => {
      * hand — but it arrives with nothing filled in by the checks.
      */
     let screening = null;
+    let declaredUnderwriting;
     const screeningId = String(body.screeningId || '');
     if (screeningId) {
       screening = await CreditScreening.findOne({ sessionId: screeningId }).catch(() => null);
@@ -162,6 +163,89 @@ const createApplication = async (req, res, next) => {
           }))
         : [];
 
+    /**
+     * Carry the gates' reading onto the application.
+     *
+     * Without this the economist opens a blank form and a note saying no
+     * check was run, while the two documents the buyer uploaded sit on a
+     * screening record nobody will ever open. Three things move across:
+     * the verdicts verbatim, the two files, and a first draft of the
+     * economist's own record that they are free to correct.
+     */
+    let screeningRecord = undefined;
+    if (screening) {
+      screeningRecord = {
+        at: screening.cib.at || screening.createdAt || new Date(),
+        cib: {
+          state: screening.cib.state,
+          message: screening.cib.message,
+          detail: screening.cib.detail,
+          badLoans: (screening.cib.badLoans || []).map((r) => ({
+            creditor: r.creditor,
+            classification: r.classification,
+          })),
+          loans: (screening.cib.loans || []).map((r) => ({
+            creditor: r.creditor,
+            classification: r.classification,
+            amount: r.amount ?? null,
+            overdueDays: r.overdueDays ?? null,
+            closed: Boolean(r.closed),
+            bad: Boolean(r.bad),
+          })),
+          readMode: screening.cib.readMode || '',
+        },
+        score: {
+          state: screening.score.state,
+          message: screening.score.message,
+          detail: screening.score.detail,
+          value: screening.score.value,
+          declared: Boolean(screening.score.declared),
+          band: screening.score.band || '',
+          readMode: screening.score.readMode || '',
+        },
+      };
+
+      // The reference and the score report, which the gates stored and the
+      // application otherwise never hears about.
+      for (const kind of ['cib', 'score']) {
+        const g = screening[kind];
+        if (g.publicId) {
+          documents.push({
+            kind,
+            publicId: g.publicId,
+            originalName: g.originalName || '',
+            bytes: g.bytes || 0,
+            format: 'pdf',
+          });
+        }
+      }
+
+      /**
+       * A first draft of the economist's record, from what was read.
+       *
+       * `pulled` is true because a reference really was supplied. The two
+       * flags below are the machine's reading of it and the economist may
+       * disagree — that is why this is a draft in their fields rather than
+       * a verdict in a field of its own.
+       */
+      const rows = screeningRecord.cib.badLoans;
+      declaredUnderwriting = {
+        cib: {
+          pulled: true,
+          hasBadLoans: rows.length > 0,
+          badLoansTelecomOnly: screening.cib.state === 'pass' && rows.length > 0,
+          badLoans: rows.map((r) => ({ creditor: r.creditor, amount: null })),
+          note: screening.cib.detail || '',
+          at: screeningRecord.at,
+        },
+        // Only a score the document itself gave up. A typed one is a claim,
+        // and the economist's field is for what was verified.
+        score: screening.score.declared ? null : screening.score.value,
+        business: { sector: declared.sector || '', note: declared.activity || '' },
+        vehicleValuation: null,
+      };
+    }
+
     const configured = isPolicyComplete(policy);
 
     const hasStatement = documents.some((d) => d.kind === 'statement');
@@ -196,6 +280,8 @@ const createApplication = async (req, res, next) => {
       transcript,
       declared,
       documents,
+      ...(screeningRecord ? { screening: screeningRecord } : {}),
+      ...(declaredUnderwriting ? { underwriting: declaredUnderwriting } : {}),
       analysisState,
       analysisNote,
       status: 'new',
@@ -210,6 +296,22 @@ const createApplication = async (req, res, next) => {
       ],
       internalNote: reference,
     });
+
+    /**
+     * Spend the screening.
+     *
+     * The guard above refuses a session that already carries a reference,
+     * but nothing was ever writing one — so one cleared walk could be
+     * submitted again and again, each time arriving as a fresh request on
+     * the economist's list. Written after the application exists, so a
+     * failure here costs a duplicate rather than a lost request.
+     */
+    if (screening) {
+      await CreditScreening.updateOne(
+        { _id: screening._id },
+        { $set: { submittedReference: reference } }
+      ).catch(() => {});
+    }
 
     // The whole of the reply. No figures, no assessment, no echo of what
     // was sent — a browser that shows the applicant their own income back

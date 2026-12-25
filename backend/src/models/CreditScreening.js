@@ -47,6 +47,29 @@ const creditScreeningSchema = new mongoose.Schema(
     cib: {
       ...verdictSchema,
       /** What the model read off the reference, after masking. */
+      /**
+       * Every loan on the reference, good and bad, open and closed.
+       *
+       * `badLoans` is what the gate decided on and stays as it was. This is
+       * for the economist, who asked to see the whole file — "таны зээлүүд
+       * иймэрхүү байна" — rather than only the lines that stopped somebody.
+       */
+      loans: {
+        type: [
+          {
+            creditor: String,
+            classification: String,
+            amount: { type: Number, default: null },
+            overdueDays: { type: Number, default: null },
+            closed: { type: Boolean, default: false },
+            bad: { type: Boolean, default: false },
+            _id: false,
+          },
+        ],
+        default: [],
+      },
+      /** text | image | document | none — how the page was given to the model. */
+      readMode: { type: String, default: '' },
       badLoans: {
         type: [{ creditor: String, classification: String, _id: false }],
         default: [],
@@ -61,6 +84,9 @@ const creditScreeningSchema = new mongoose.Schema(
       ...verdictSchema,
       /** The number the code compared against the floor. */
       value: { type: Number, default: null },
+      /** The band printed beside the number, when the page gives one. */
+      band: { type: String, default: '' },
+      readMode: { type: String, default: '' },
       /** True when the buyer typed it because the document could not be read. */
       declared: { type: Boolean, default: false },
       publicId: { type: String, default: '' },
