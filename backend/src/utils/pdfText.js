@@ -1,4 +1,4 @@
-const { PDFParse } = require('pdf-parse');
+const path = require('path');
 
 /**
  * Text out of a PDF, so that it can be masked before a model ever sees it.
@@ -13,6 +13,11 @@ const { PDFParse } = require('pdf-parse');
  * turn into a refusal. `readable: false` travels upward and the file goes to
  * the economist instead, which is what the showroom asked for when it said
  * "уншиж чадаагүй бол тоо зохиохгүй".
+ *
+ * pdfjs is used directly rather than through a wrapper. The obvious wrapper
+ * pulls in a native canvas binary for rendering pages to images — thirty-odd
+ * megabytes of compiled code, inside a serverless function, for a feature
+ * this file never touches. Text extraction needs none of it.
  */
 
 /** A reference is a page or two. Past this it is not what we were handed. */
@@ -24,9 +29,47 @@ const MIN_USEFUL_CHARS = 80;
 /** What we keep. Enough for a long reference, not enough to be a payload. */
 const MAX_CHARS = 20000;
 
+/** A reference nobody could print this long is not a reference. */
+const MAX_PAGES = 30;
+
 /** A PDF starts with these five bytes. Anything else is not one. */
 const isPdf = (buf) =>
   Buffer.isBuffer(buf) && buf.length > 5 && buf.subarray(0, 5).toString('latin1') === '%PDF-';
+
+/**
+ * pdfjs ships as ESM, so it is loaded once, lazily, by dynamic import.
+ *
+ * Lazily because a serverless function that imports it at module load pays
+ * for it on every cold start, including the requests that never touch a
+ * PDF — which is most of them.
+ */
+let pdfjsPromise = null;
+const loadPdfjs = () => {
+  if (!pdfjsPromise) pdfjsPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
+  return pdfjsPromise;
+};
+
+/**
+ * Where pdfjs finds its font metrics and its character maps.
+ *
+ * Without the fonts, a reference typeset in one of the fourteen standard
+ * faces comes back empty or garbled, which would read here as "scanned" and
+ * send a perfectly legible document to the economist for no reason. The
+ * cmaps matter more in Mongolia than they would elsewhere: a Cyrillic PDF
+ * often encodes its glyphs through a CID map, and without these the text
+ * extracts as mojibake.
+ *
+ * Both are given as plain paths with a trailing slash, not as file:// URLs.
+ * pdfjs fetches them, and Node's fetch does not serve the file scheme —
+ * a URL here loads nothing and warns on every single document.
+ */
+const assetDir = (name) => {
+  const dir = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), name);
+  // Forward slashes on Windows too; pdfjs parses this as a URL path.
+  return `${dir.replace(/\\/g, '/')}/`;
+};
+const standardFontDataUrl = assetDir('standard_fonts');
+const cMapUrl = assetDir('cmaps');
 
 /**
  * Pull the text out of a PDF buffer.
@@ -45,37 +88,55 @@ const extractPdfText = async (buf) => {
     return { readable: false, text: '', pages: 0, reason: 'not-pdf' };
   }
 
-  let parser = null;
+  let doc = null;
   try {
-    parser = new PDFParse({ data: buf });
-    const result = await parser.getText();
-    const text = String(result?.text || '')
-      // The extractor marks page breaks with its own footer; it is noise to
-      // a reader and noise to a model.
-      .replace(/^-- \d+ of \d+ --$/gm, '')
+    const pdfjs = await loadPdfjs();
+    doc = await pdfjs.getDocument({
+      data: new Uint8Array(buf),
+      standardFontDataUrl,
+      cMapUrl,
+      cMapPacked: true,
+      // Nothing in a document a stranger uploaded gets to run or to fetch.
+      isEvalSupported: false,
+      useSystemFonts: false,
+    }).promise;
+
+    const pages = Math.min(doc.numPages, MAX_PAGES);
+    let text = '';
+    for (let i = 1; i <= pages && text.length < MAX_CHARS; i += 1) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      text += `${content.items
+        .map((item) => (item.str || '') + (item.hasEOL ? '\n' : ''))
+        .join('')}\n`;
+      page.cleanup();
+    }
+
+    text = text
       .replace(/[ \t]+/g, ' ')
       .replace(/\n{3,}/g, '\n\n')
       .trim()
       .slice(0, MAX_CHARS);
 
     if (text.length < MIN_USEFUL_CHARS) {
-      return { readable: false, text, pages: result?.pages || 0, reason: 'no-text' };
+      return { readable: false, text, pages: doc.numPages, reason: 'no-text' };
     }
-    return { readable: true, text, pages: result?.pages || 0, reason: '' };
+    return { readable: true, text, pages: doc.numPages, reason: '' };
   } catch (error) {
     // An encrypted or damaged file lands here. Still not a refusal.
+    const name = error?.name || '';
     return {
       readable: false,
       text: '',
       pages: 0,
-      reason: error?.name === 'PasswordException' ? 'password' : 'unreadable',
+      reason: name === 'PasswordException' ? 'password' : 'unreadable',
     };
   } finally {
-    if (parser) {
+    if (doc) {
       try {
-        await parser.destroy();
+        await doc.destroy();
       } catch {
-        /* a parser that will not close is not worth failing a request over */
+        /* a document that will not close is not worth failing a request over */
       }
     }
   }
