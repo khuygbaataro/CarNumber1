@@ -26,6 +26,7 @@ export default function AdminNav() {
     { href: '/admin/group-marketing', label: t.admin.nav.groupMarketing },
     { href: '/admin/leads', label: t.admin.nav.leads },
     { href: '/admin/credit', label: t.admin.nav.credit },
+    { href: '/admin/service', label: t.admin.nav.service },
     { href: '/admin/downloads', label: t.admin.nav.gaaliApp },
   ];
 

@@ -406,6 +406,7 @@ export const t = {
       tools: 'Хэрэгсэл',
       leads: 'Хүсэлтүүд',
       credit: 'Зээлийн хүсэлт',
+      service: 'Сервис төлбөр',
       gaaliApp: 'Гаалийн апп',
       settings: 'Тохиргоо',
       help: 'Заавар',
