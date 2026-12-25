@@ -145,6 +145,14 @@ export const adminApi = {
     ),
   getCreditApplication: (id: string) =>
     request<CreditApplication>(`/credit/applications/${id}`),
+  /**
+   * A fresh download link, asked for at the moment of the click.
+   *
+   * These links are deliberately short-lived, so one handed out when the
+   * page loaded is dead by the time anybody reads far enough to want it.
+   */
+  documentLink: (id: string, docId: string) =>
+    request<{ url: string }>(`/credit/applications/${id}/documents/${docId}/link`),
   updateCreditApplication: (
     id: string,
     patch: {

@@ -217,6 +217,7 @@ export type CreditStatus =
 export type AnalysisState = 'pending' | 'running' | 'done' | 'failed' | 'manual';
 
 export interface CreditDocument {
+  id?: string;
   kind: 'statement' | 'score' | 'cib';
   bank?: string;
   format: string;
@@ -277,7 +278,6 @@ export interface CreditApplication {
   createdAt: string;
   updatedAt: string;
   /** Only on the detail endpoint: how long its document links last. */
-  linkTtlSeconds?: number;
 }
 
 /** One line off the bureau reference, as the reader found it. */

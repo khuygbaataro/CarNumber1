@@ -9,15 +9,18 @@ import { t } from '@/lib/labels';
  * detail page quietly disagreeing about what "хуралд орсон" looks like.
  */
 
-export const CREDIT_STATUSES: CreditStatus[] = [
-  'new',
-  'reviewing',
-  'needs_documents',
-  'in_committee',
-  'approved',
-  'declined',
-  'contracted',
-];
+/**
+ * What the economist can set a file to, and nothing more.
+ *
+ * Seven stages were a workflow nobody runs. The showroom's actual question
+ * has two answers — this person can take a loan, or they cannot — and the
+ * economist reaches one of them on the phone, not by moving a file through
+ * committee. Fewer steps is the point ("хэтэрхий олон дамжлага байна").
+ *
+ * The older stages stay valid in the database, so files already filed
+ * under them still open; they are simply no longer offered.
+ */
+export const CREDIT_STATUSES: CreditStatus[] = ['new', 'approved', 'declined'];
 
 export const creditStatusLabel = (status: CreditStatus): string =>
   ({

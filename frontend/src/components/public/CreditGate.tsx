@@ -13,6 +13,7 @@ import {
 } from '@/lib/api';
 import { SECTORS } from '@/lib/sectors';
 import { telHref, primaryPhone } from '@/lib/contact';
+import VoiceInterview from './VoiceInterview';
 import { t } from '@/lib/labels';
 
 /**
@@ -50,6 +51,44 @@ const MAX_STATEMENT_MB = 15;
  * their bank does not give them.
  */
 const MAX_STATEMENTS = 3;
+
+/**
+ * A money box that reads like money.
+ *
+ * Four million nine hundred ninety-nine thousand nine hundred ninety-eight
+ * is unreadable as 4999998, and a buyer checking their own figure on a
+ * phone has no way to count the digits. The spaces are shown and the plain
+ * number is kept, so nothing downstream ever sees a separator.
+ */
+const groupDigits = (raw: string) => {
+  const digits = raw.replace(/\D/g, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+};
+
+function MoneyInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <input
+      id={id}
+      className="input"
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      value={groupDigits(value)}
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
+      placeholder={placeholder}
+    />
+  );
+}
 
 const STATEMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
@@ -224,6 +263,7 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
   // step 4
   const [sector, setSector] = useState('');
   const [activity, setActivity] = useState('');
+  const [voice, setVoice] = useState(false);
   const [income, setIncome] = useState('');
   const [tenure, setTenure] = useState('');
   const [debt, setDebt] = useState('');
@@ -583,20 +623,37 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
                 <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
                   {t.credit.gate.activityHint}
                 </p>
+                {/* The same answer, spoken — this is the one box nobody
+                    wants to type on a phone. */}
+                {voice ? (
+                  <div className="mt-3">
+                    <VoiceInterview
+                      onAccept={(text) => {
+                        setActivity(text);
+                        setVoice(false);
+                      }}
+                      onClose={() => setVoice(false)}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-outline mt-3 w-full sm:w-auto"
+                    onClick={() => setVoice(true)}
+                  >
+                    {t.credit.gate.voiceOpen}
+                  </button>
+                )}
               </div>
               <div>
                 <label className="label" htmlFor="cg-income">
                   Сарын ойролцоо орлого (₮)
                 </label>
-                <input
+                <MoneyInput
                   id="cg-income"
-                  className="input"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
                   value={income}
-                  onChange={(e) => setIncome(e.target.value)}
-                  placeholder="2500000"
+                  onChange={setIncome}
+                  placeholder="2 500 000"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -638,16 +695,7 @@ export default function CreditGate({ vehicleId, vehicleName, zeroDown, phone }: 
                 <label className="label" htmlFor="cg-debt">
                   {t.credit.gate.debt}
                 </label>
-                <input
-                  id="cg-debt"
-                  className="input"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={debt}
-                  onChange={(e) => setDebt(e.target.value)}
-                  placeholder="0"
-                />
+                <MoneyInput id="cg-debt" value={debt} onChange={setDebt} placeholder="0" />
                 <p className="mt-1.5 text-xs text-gray-500">{t.credit.gate.debtHint}</p>
               </div>
               <div>

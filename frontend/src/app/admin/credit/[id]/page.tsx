@@ -193,7 +193,6 @@ export default function AdminCreditDetailPage({
           <span className={`badge ${creditStatusClass(app.status)}`}>
             {creditStatusLabel(app.status)}
           </span>
-          <span className="text-xs text-gray-400">{analysisLabel(app.analysisState)}</span>
         </div>
       </div>
 
@@ -376,24 +375,10 @@ export default function AdminCreditDetailPage({
                             : ''}
                         </p>
                       </div>
-                      {doc.url && (
-                        <a
-                          href={doc.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn-outline shrink-0 px-4 py-1.5 text-xs"
-                        >
-                          {t.admin.credit.open}
-                        </a>
-                      )}
+                      <OpenDoc appId={app._id} docId={doc.id} />
                     </li>
                   ))}
                 </ul>
-                <p className="mt-3 text-xs text-gray-500">
-                  {t.admin.credit.linkNote(
-                    Math.round((app.linkTtlSeconds ?? 600) / 60)
-                  )}
-                </p>
               </>
             )}
           </Panel>
@@ -519,137 +504,11 @@ export default function AdminCreditDetailPage({
               )}
             </div>
 
-            <p className="mt-2.5 text-[11px] leading-relaxed text-gray-400">
-              {t.admin.credit.assistantLimits}
-            </p>
           </Panel>
         </div>
 
         {/* --- the only part a person changes --- */}
         <div className="space-y-5">
-          {/* What the office goes and finds out. These move the gates on
-              the left, so they sit above the status rather than below it —
-              you fill these in first, then decide. */}
-          <Panel title={t.admin.credit.underwritingTitle}>
-            <p className="-mt-1 mb-3 text-xs text-gray-500">
-              {t.admin.credit.underwritingHint}
-            </p>
-
-            <Check
-              label={t.admin.credit.cibPulled}
-              checked={uw.cib.pulled}
-              onChange={(v) => setUw({ ...uw, cib: { ...uw.cib, pulled: v } })}
-            />
-            {uw.cib.pulled && (
-              <div className="mt-2 space-y-2 border-l-2 border-line pl-3">
-                <Check
-                  label={t.admin.credit.cibHasBadLoans}
-                  checked={uw.cib.hasBadLoans}
-                  onChange={(v) => setUw({ ...uw, cib: { ...uw.cib, hasBadLoans: v } })}
-                />
-                {uw.cib.hasBadLoans && (
-                  <div className="pl-5">
-                    <Check
-                      label={t.admin.credit.cibTelecomOnly}
-                      hint={t.admin.credit.cibTelecomHint}
-                      checked={uw.cib.badLoansTelecomOnly}
-                      onChange={(v) =>
-                        setUw({ ...uw, cib: { ...uw.cib, badLoansTelecomOnly: v } })
-                      }
-                    />
-                  </div>
-                )}
-                {uw.cib.hasBadLoans && (
-                  <div className="pl-5">
-                    {/* Who lent it, one per line. The gate reads these and
-                        works the telecom exception out for itself rather
-                        than relying on the box above being ticked right. */}
-                    <label className="label">{t.admin.credit.creditorsLabel}</label>
-                    <textarea
-                      className="input min-h-[60px] text-sm"
-                      value={(uw.cib.badLoans || []).map((row) => row.creditor).join('\n')}
-                      onChange={(e) =>
-                        setUw({
-                          ...uw,
-                          cib: {
-                            ...uw.cib,
-                            badLoans: e.target.value
-                              .split('\n')
-                              .map((line) => line.trim())
-                              .filter(Boolean)
-                              .map((creditor) => ({ creditor })),
-                          },
-                        })
-                      }
-                      placeholder={t.admin.credit.creditorsPlaceholder}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">
-                      {t.admin.credit.creditorsHint}
-                    </p>
-                  </div>
-                )}
-                <textarea
-                  className="input min-h-[60px] text-sm"
-                  value={uw.cib.note}
-                  onChange={(e) => setUw({ ...uw, cib: { ...uw.cib, note: e.target.value } })}
-                  placeholder={t.admin.credit.cibNote}
-                />
-              </div>
-            )}
-
-            <label className="label mt-4">{t.admin.credit.scoreLabel}</label>
-            <input
-              type="number"
-              className="input"
-              value={uw.score ?? ''}
-              onChange={(e) =>
-                setUw({ ...uw, score: e.target.value === '' ? null : Number(e.target.value) })
-              }
-            />
-
-            <label className="label mt-4">{t.admin.credit.businessSector}</label>
-            {/* A list, not a box. Free text here leaves an economist
-                reading eighteen spellings of "худалдаа" six months on,
-                and the list is the showroom's own. */}
-            <select
-              className="input"
-              value={uw.business.sector}
-              onChange={(e) =>
-                setUw({ ...uw, business: { ...uw.business, sector: e.target.value } })
-              }
-            >
-              <option value="">{t.admin.credit.sectorNone}</option>
-              {SECTORS.map((sector) => (
-                <option key={sector.code} value={sector.code}>
-                  {sector.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-gray-500">{t.admin.credit.businessSectorHint}</p>
-            <textarea
-              className="input mt-2 min-h-[70px] text-sm"
-              value={uw.business.note}
-              onChange={(e) =>
-                setUw({ ...uw, business: { ...uw.business, note: e.target.value } })
-              }
-              placeholder={t.admin.credit.businessNote}
-            />
-
-            <label className="label mt-4">{t.admin.credit.valuationLabel}</label>
-            <input
-              type="number"
-              className="input"
-              value={uw.vehicleValuation ?? ''}
-              onChange={(e) =>
-                setUw({
-                  ...uw,
-                  vehicleValuation: e.target.value === '' ? null : Number(e.target.value),
-                })
-              }
-            />
-            <p className="mt-1 text-xs text-gray-500">{t.admin.credit.valuationHint}</p>
-          </Panel>
-
           <Panel title={t.admin.credit.colStatus}>
             <select
               className="input"
@@ -784,6 +643,40 @@ function ScreenVerdict({
 }
 
 /** The reference's lines, as the reader found them. */
+/**
+ * Opens one document, asking for its link at the moment of the click.
+ *
+ * The window is opened first and pointed afterwards: a browser only trusts
+ * window.open while it can still see the click that caused it, and the
+ * link has to be fetched before there is anywhere to point.
+ */
+function OpenDoc({ appId, docId }: { appId: string; docId?: string }) {
+  const [busy, setBusy] = useState(false);
+  if (!docId) return null;
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      className="btn-outline shrink-0 px-4 py-1.5 text-xs"
+      onClick={async () => {
+        const tab = window.open('', '_blank', 'noopener,noreferrer');
+        setBusy(true);
+        try {
+          const { url } = await adminApi.documentLink(appId, docId);
+          if (tab) tab.location.href = url;
+          else window.location.href = url;
+        } catch {
+          tab?.close();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {t.admin.credit.open}
+    </button>
+  );
+}
+
 function LoanTable({ rows }: { rows: CreditScreeningLoan[] }) {
   return (
     <div className="overflow-x-auto">

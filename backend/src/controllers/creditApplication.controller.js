@@ -400,7 +400,17 @@ const getApplication = async (req, res, next) => {
     const application = await CreditApplication.findById(req.params.id).lean();
     if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
 
+    /**
+     * The id, not a link.
+     *
+     * A download link signed when the page loads is dead ten minutes
+     * later, and an economist reading a file does not click within ten
+     * minutes of opening it — they read the figures first, then go for the
+     * document, and were met with "Stale request". The link is now minted
+     * when the button is pressed, which is the only moment it is needed.
+     */
     const documents = (application.documents || []).map((doc) => ({
+      id: String(doc._id),
       kind: doc.kind,
       bank: doc.bank,
       format: doc.format,
@@ -408,7 +418,6 @@ const getApplication = async (req, res, next) => {
       originalName: doc.originalName,
       uploadedAt: doc.uploadedAt,
       purgeAfter: doc.purgeAfter,
-      url: downloadUrl(doc),
     }));
 
     // The four gates, run live against today's policy rather than stored.
@@ -430,11 +439,35 @@ const getApplication = async (req, res, next) => {
       data: {
         ...application,
         documents,
-        linkTtlSeconds: DOWNLOAD_TTL_SECONDS,
         review,
         documentWarnings,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/credit/applications/:id/documents/:docId/link   (admin)
+ *
+ * One fresh, short-lived link for one document, handed over at the moment
+ * somebody asks for it. Short-lived is the point: the link carries its own
+ * authority, so it should outlive the click and nothing more.
+ */
+const getDocumentLink = async (req, res, next) => {
+  try {
+    const application = await CreditApplication.findById(req.params.id)
+      .select('documents')
+      .lean();
+    if (!application) throw new ApiError(404, 'Хүсэлт олдсонгүй');
+
+    const doc = (application.documents || []).find(
+      (d) => String(d._id) === String(req.params.docId)
+    );
+    if (!doc) throw new ApiError(404, 'Баримт олдсонгүй');
+
+    res.json({ success: true, data: { url: downloadUrl(doc) } });
   } catch (error) {
     next(error);
   }
@@ -583,6 +616,7 @@ module.exports = {
   createApplication,
   listApplications,
   getApplication,
+  getDocumentLink,
   updateApplication,
   deleteApplication,
 };

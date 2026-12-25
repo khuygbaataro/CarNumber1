@@ -368,3 +368,48 @@ export async function createCreditApplication(
   if (!res.ok) throw new Error(json.message || 'Илгээхэд алдаа гарлаа');
   return json.data as { reference: string; id: string };
 }
+
+/**
+ * Send one spoken clip for transcription.
+ *
+ * A failure is not an exception here: the endpoint answers with a sentence
+ * for the buyer either way, because losing a recording should cost them a
+ * retry, not their place in the form.
+ */
+export async function transcribeVoice(
+  wav: Blob
+): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const res = await fetch(`${API_URL}/credit/voice/transcribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: wav,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, message: json.message || 'Бичлэгийг илгээж чадсангүй.' };
+  }
+  const d = json.data || {};
+  return d.ok ? { ok: true, text: d.text } : { ok: false, message: d.message };
+}
+
+export type VoiceCompose = {
+  summary: string;
+  missing: string[];
+  question: string | null;
+  polished: boolean;
+};
+
+/** Tidy everything said so far, and ask for whatever is still missing. */
+export async function composeVoice(
+  turns: { question: string; answer: string }[]
+): Promise<VoiceCompose> {
+  const res = await fetch(`${API_URL}/credit/voice/compose`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ turns }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Боловсруулахад алдаа гарлаа');
+  return json.data as VoiceCompose;
+}
+

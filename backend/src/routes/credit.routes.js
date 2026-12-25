@@ -4,6 +4,7 @@ const {
   createApplication,
   listApplications,
   getApplication,
+  getDocumentLink,
   updateApplication,
   deleteApplication,
 } = require('../controllers/creditApplication.controller');
@@ -18,6 +19,7 @@ const {
   screenScore,
   getScreening,
 } = require('../controllers/creditScreen.controller');
+const { transcribeVoice, composeVoice } = require('../controllers/creditVoice.controller');
 const { protect } = require('../middleware/auth.middleware');
 
 const router = express.Router();
@@ -34,6 +36,21 @@ const applyLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Хэт олон хүсэлт илгээлээ. Дараа дахин оролдоно уу.' },
+});
+
+/**
+ * Speech costs money on every press.
+ *
+ * Chimege bills by the quarter-minute and the model by the token, so an
+ * open endpoint here is somebody else's invoice. Thirty clips is far more
+ * than describing one job takes, and far less than a bill worth noticing.
+ */
+const voiceLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Хэт олон удаа оролдлоо. Дараа дахин оролдоно уу.' },
 });
 
 /** Enough for two files and a retry or two, not enough to be a bucket. */
@@ -66,11 +83,26 @@ router.get('/screen/:sessionId', getScreening);
 
 // public
 router.post('/upload-signature', uploadLimiter, createUploadSignature);
+/**
+ * Audio arrives as bytes, not as JSON or a form.
+ *
+ * The limit is the client's own cap plus a little: a minute of 16 kHz mono
+ * is about 1.9 MB, and Chimege is given nothing larger either.
+ */
+router.post(
+  '/voice/transcribe',
+  voiceLimiter,
+  express.raw({ type: '*/*', limit: '2mb' }),
+  transcribeVoice
+);
+router.post('/voice/compose', voiceLimiter, composeVoice);
+
 router.post('/applications', applyLimiter, createApplication);
 
 // the economist's side
 router.get('/applications', protect, listApplications);
 router.get('/applications/:id', protect, getApplication);
+router.get('/applications/:id/documents/:docId/link', protect, getDocumentLink);
 router.patch('/applications/:id', protect, updateApplication);
 
 // The economist's assistant. Staff only, and it reads one file at a time.
