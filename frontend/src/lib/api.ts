@@ -364,12 +364,12 @@ export function uploadCreditFile(
 
 /** Submits the application. Comes back with a reference number, nothing else. */
 /**
- * What comes back when the down payment is too thin for the house rule:
- * the token for the second borrower's link, and the figures behind the
- * demand so the buyer is told why rather than just told.
+ * What comes back when the down payment is thin: a link to pass to a
+ * second borrower, and the share behind the suggestion so the buyer is
+ * told why rather than just told.
  */
 export interface CoBorrowerInvite {
-  required: boolean;
+  suggested: boolean;
   token?: string;
   downPercent?: number;
   floor?: number;

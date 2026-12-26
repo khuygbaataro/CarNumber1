@@ -245,9 +245,9 @@ export interface CreditHistoryEntry {
 export interface CreditApplication {
   /** What the buyer said they would put down. Zero is a real answer. */
   downPayment?: number;
-  /** The second borrower, when a thin down payment called for one. */
+  /** The second borrower, suggested when the down payment is thin. */
   coBorrower?: {
-    required: boolean;
+    suggested: boolean;
     token?: string;
     invitedAt?: string | null;
     filledAt?: string | null;

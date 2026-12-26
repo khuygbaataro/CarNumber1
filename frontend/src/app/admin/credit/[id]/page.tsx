@@ -292,7 +292,7 @@ export default function AdminCreditDetailPage({
           </Panel>
 
           {/* --- the second borrower, when the house rule called for one --- */}
-          {app.coBorrower?.required && (
+          {app.coBorrower?.suggested && (
             <Panel title={t.admin.credit.coTitle}>
               {!app.coBorrower.filledAt ? (
                 <>

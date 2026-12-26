@@ -434,7 +434,7 @@ export default function CreditGate({
         downPayment: down,
       });
       setReference(res.reference);
-      if (res.coBorrower?.required) setInvite(res.coBorrower);
+      if (res.coBorrower?.suggested) setInvite(res.coBorrower);
       setStep(5);
     });
 
@@ -461,7 +461,7 @@ export default function CreditGate({
       <div className="card mt-6 p-6 text-center sm:p-8">
         <p className="text-lg font-bold text-ink">{t.credit.gate.doneTitle}</p>
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-gray-600">
-          {invite ? t.credit.gate.doneBodyCo : t.credit.gate.doneBody}
+          {t.credit.gate.doneBody}
         </p>
         {reference && (
           <p className="mt-4 inline-block rounded-lg bg-brand-tint px-4 py-2 text-sm font-semibold text-brand-ink">
@@ -469,9 +469,9 @@ export default function CreditGate({
           </p>
         )}
 
-        {/* The house rule, said with the buyer's own figure in it. The
-            link is the whole of what is being asked of them: one person
-            to open it and walk the same three checks. */}
+        {/* An offer, under a request that is already complete. Said with
+            the buyer's own figure in it, because "your down payment is
+            low" means nothing without the number. */}
         {invite?.token && <CoBorrowerLink invite={invite} />}
       </div>
     );
@@ -856,14 +856,14 @@ function CoBorrowerLink({ invite }: { invite: CoBorrowerInvite }) {
     <div className="mt-6 rounded-2xl border border-brand-soft bg-brand-tint p-4 text-left sm:p-5">
       <p className="text-sm font-bold text-brand-ink">{t.credit.gate.coNeedTitle}</p>
       <p className="mt-1.5 text-sm leading-relaxed text-gray-700">
-        {t.credit.gate.coNeedBody(invite.downPercent ?? 0, invite.floor ?? 0)}
+        {t.credit.gate.coNeedBody(invite.downPercent ?? 0)}
       </p>
 
       <p className="mt-4 break-all rounded-lg border border-line bg-white px-3 py-2.5 text-xs text-gray-700">
         {url}
       </p>
 
-      <button type="button" onClick={copy} className="btn-primary mt-3 w-full">
+      <button type="button" onClick={copy} className="btn-outline mt-3 w-full">
         {copied ? t.credit.gate.coCopied : t.credit.gate.coCopy}
       </button>
 

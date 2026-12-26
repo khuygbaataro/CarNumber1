@@ -17,10 +17,20 @@ const { summariseBadLoans } = require('./creditors');
 
 /** What the buyer is told. Written here, by hand, never by a model. */
 const SAY = {
+  /**
+   * Named, then advised.
+   *
+   * A record that says "overdue" is often a payment that was made and
+   * never written back, so the useful thing to tell somebody is not only
+   * that the door is shut but which door to knock on. They can ask the
+   * lender, have the entry corrected, and come back — which is a real
+   * road out, unlike "come back when you have paid".
+   */
   cibFail: (names) =>
     `Зээлийн мэдээллийн сангийн лавлагаанаас ${names} дээр хугацаа хэтэрсэн буюу ` +
-    `муу ангилалтай зээл илэрлээ. Банкны ийм зээлтэй бол энэ машиныг зээлээр авах ` +
-    `боломжгүй байна. Төлбөрөө барагдуулсны дараа дахин хандаарай.`,
+    `муу ангилалтай зээл харагдаж байна. Ийм зээлтэй бол одоогоор зээл гарах ` +
+    `боломжгүй. Төлсөн хэрнээ мэдээлэл нь шинэчлэгдээгүй байх тохиолдол гардаг тул ` +
+    `${names} дээр холбогдож лавлаарай. Мэдээллээ засуулсны дараа дахин илгээгээрэй.`,
   cibPassTelecom:
     'Лавлагаанд хугацаа хэтэрсэн төлбөр байгаа ч гар утас, холбооны төлбөр тул ' +
     'судалгаа үргэлжилнэ.',

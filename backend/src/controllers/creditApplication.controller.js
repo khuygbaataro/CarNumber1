@@ -286,13 +286,13 @@ const createApplication = async (req, res, next) => {
     const reference = mintReference();
 
     /**
-     * The house rule on a thin down payment.
+     * A thin down payment is worth a word about a second borrower.
      *
      * The price is the showroom's, not the browser's — the buyer may edit
      * the amount they intend to put down, never what the car costs. Below
-     * the share the house has set, a second borrower signs, and the
-     * request waits for them rather than landing on the economist's list
-     * as though it were finished.
+     * the share the house has set, the buyer is offered a link to pass on
+     * and told it improves their chances. The request does not wait for
+     * it: it reaches the economist now, as a complete request.
      */
     const price = Number(vehicle.price) || 0;
     // The written form calls it downPayment; the chat, which is not on the
@@ -333,7 +333,7 @@ const createApplication = async (req, res, next) => {
       ...(needsCoBorrower
         ? {
             coBorrower: {
-              required: true,
+              suggested: true,
               token: crypto.randomUUID().replace(/-/g, ''),
               invitedAt: new Date(),
             },
@@ -348,7 +348,7 @@ const createApplication = async (req, res, next) => {
       ...(declaredUnderwriting ? { underwriting: declaredUnderwriting } : {}),
       analysisState,
       analysisNote,
-      status: needsCoBorrower ? 'coborrower_waiting' : 'new',
+      status: 'new',
       history: [
         {
           by: 'system',
@@ -390,12 +390,12 @@ const createApplication = async (req, res, next) => {
         // back and find it.
         coBorrower: needsCoBorrower
           ? {
-              required: true,
+              suggested: true,
               token: application.coBorrower.token,
               downPercent: Math.round(downPercent * 10) / 10,
               floor,
             }
-          : { required: false },
+          : { suggested: false },
       },
     });
   } catch (error) {

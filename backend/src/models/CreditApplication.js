@@ -154,8 +154,13 @@ const creditApplicationSchema = new mongoose.Schema(
     downPayment: { type: Number, default: 0, min: 0 },
 
     /**
-     * The second borrower, when the down payment is too small to stand on
-     * its own.
+     * The second borrower, suggested when the down payment is thin.
+     *
+     * A suggestion, not a condition. The showroom's experience is that a
+     * small down payment with somebody signing alongside gets through
+     * more often, and that is worth saying to a buyer — but the request
+     * goes to the economist either way, and nobody is stopped at a form
+     * for declining to involve a relative.
      *
      * The link is a secret of its own rather than a signed ticket: it has
      * to survive until somebody who is not at this computer gets round to
@@ -163,7 +168,7 @@ const creditApplicationSchema = new mongoose.Schema(
      * Clearing the token is how an invitation is withdrawn.
      */
     coBorrower: {
-      required: { type: Boolean, default: false },
+      suggested: { type: Boolean, default: false },
       token: { type: String, default: '', index: true },
       invitedAt: { type: Date, default: null },
       filledAt: { type: Date, default: null },

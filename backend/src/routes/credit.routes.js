@@ -106,10 +106,16 @@ router.post('/voice/compose', voiceLimiter, composeVoice);
 
 router.post('/applications', applyLimiter, createApplication);
 
-// The second borrower's invitation. Public, because the person opening it
-// is not the one who filled the form and has no session here.
-router.get('/coborrower/:token', getCoBorrowerInvite);
-router.post('/coborrower/:token', submitCoBorrower);
+/**
+ * The second borrower's invitation. Public, because the person opening it
+ * is not the one who filled the form and has no session here.
+ *
+ * Reading is cheap and a link does get opened a few times before anybody
+ * fills it in, so the read is held at the loose limit and the write at
+ * the same one an application gets.
+ */
+router.get('/coborrower/:token', screenLimiter, getCoBorrowerInvite);
+router.post('/coborrower/:token', applyLimiter, submitCoBorrower);
 
 // the economist's side
 router.get('/applications', protect, listApplications);
